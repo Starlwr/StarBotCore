@@ -117,6 +117,16 @@ public class StarBotCoreProperties {
          * 是否记录网络请求日志
          */
         private boolean networkDebug = true;
+
+        /**
+         * 是否记录网络请求成功时的响应正文
+         */
+        private boolean networkResponseDebug = false;
+
+        /**
+         * 记录成功响应正文的 URL 过滤器列表，按文本包含匹配，列表为空时记录所有请求结果
+         */
+        private List<String> networkResponseFilters = List.of();
     }
 
     /**

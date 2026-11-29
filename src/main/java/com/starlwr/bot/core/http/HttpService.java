@@ -13,6 +13,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
 import javax.imageio.ImageIO;
@@ -77,26 +78,36 @@ public class HttpService {
             networkLogger.info("{} -> {}", method.name(), url);
         }
 
-        ResponseEntity<T> response = null;
+        ResponseEntity<T> response;
         try {
             response = restTemplate.exchange(url, method, httpEntity, responseType);
-            return response;
         } catch (Exception e) {
             if (properties.getDebug().isNetworkDebug()) {
                 long cost = System.currentTimeMillis() - startTime;
                 networkLogger.error("{} <- [{}]({} ms): {}", method.name(), e.getMessage(), cost, url, e);
             }
             throw e;
-        } finally {
-            if (properties.getDebug().isNetworkDebug()) {
-                long cost = System.currentTimeMillis() - startTime;
-                if (response != null) {
-                    networkLogger.info("{} <- [{}]({} ms): {}", method.name(), response.getStatusCode().value(), cost, url);
-                } else {
-                    networkLogger.error("{} <- [无结果]({} ms): {}", method.name(), cost, url);
-                }
-            }
         }
+
+        StarBotCoreProperties.Debug debug = properties.getDebug();
+        if (!debug.isNetworkDebug()) {
+            return response;
+        }
+
+        long cost = System.currentTimeMillis() - startTime;
+        int status = response.getStatusCode().value();
+        List<String> filters = debug.getNetworkResponseFilters();
+        if (debug.isNetworkResponseDebug() && filters != null && (filters.isEmpty() || filters.stream().anyMatch(filter -> StringUtils.hasText(filter) && url.contains(filter)))) {
+            Object result = response.getBody();
+            if (result instanceof byte[] bytes) {
+                result = "二进制数据（" + bytes.length + " 字节）";
+            }
+            networkLogger.info("{} <- [{}]({} ms): {}\n响应正文: {}", method.name(), status, cost, url, result);
+        } else {
+            networkLogger.info("{} <- [{}]({} ms): {}", method.name(), status, cost, url);
+        }
+
+        return response;
     }
 
     /**

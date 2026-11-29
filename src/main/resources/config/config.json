@@ -7,6 +7,34 @@
     "core"
   ],
   "conditions": {
+    "network-debug-enabled": {
+      "scope": "parent",
+      "path": [
+        "network-debug"
+      ],
+      "op": "=",
+      "value": true
+    },
+    "network-response-debug-enabled": {
+      "all": [
+        {
+          "scope": "parent",
+          "path": [
+            "network-debug"
+          ],
+          "op": "=",
+          "value": true
+        },
+        {
+          "scope": "parent",
+          "path": [
+            "network-response-debug"
+          ],
+          "op": "=",
+          "value": true
+        }
+      ]
+    },
     "mail-address-provided": {
       "scope": "current",
       "path": [],
@@ -288,6 +316,27 @@
           "label": "记录网络请求日志",
           "description": "将网络请求记录到 debug 目录，如需反馈问题，请打开此开关以便排查问题",
           "type": "boolean"
+        },
+        {
+          "key": "network-response-debug",
+          "label": "记录网络请求结果",
+          "description": "记录网络请求成功时的响应正文，二进制响应只记录字节数",
+          "type": "boolean",
+          "visibleWhen": "network-debug-enabled",
+          "validateWhen": "network-debug-enabled"
+        },
+        {
+          "key": "network-response-filters",
+          "label": "网络请求结果过滤器",
+          "description": "记录成功响应正文的 URL 过滤器列表，按文本包含匹配，列表为空时记录所有请求结果",
+          "type": "array",
+          "visibleWhen": "network-response-debug-enabled",
+          "validateWhen": "network-response-debug-enabled",
+          "items": {
+            "type": "string",
+            "label": "URL 包含的文本",
+            "nonBlank": true
+          }
         }
       ]
     },
