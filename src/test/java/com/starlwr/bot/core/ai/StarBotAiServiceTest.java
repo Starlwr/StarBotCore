@@ -301,7 +301,10 @@ class StarBotAiServiceTest {
         @ParameterizedTest
         @EnumSource(AiProvider.class)
         void sendsProtocolSpecificRequestsAndReadsUsage(AiProvider provider) {
-            StarBotAiService service = createService(provider);
+            AiModel config = model(provider);
+            config.setTemperature(0.4);
+            properties.getAi().getModels().put("default", config);
+            StarBotAiService service = context.getBean(StarBotAiService.class);
             Prompt prompt = new Prompt(List.of(new SystemMessage("插件提示词"), new UserMessage("上一条消息"),
                     new AssistantMessage("上一条回复"), new UserMessage("当前消息")),
                     ChatOptions.builder().maxTokens(32).build());
@@ -314,6 +317,7 @@ class StarBotAiServiceTest {
             assertEquals(12, response.getMetadata().getUsage().getTotalTokens());
             assertEquals(1, requests.size());
             Request request = requests.get(0);
+            assertEquals("Bearer test-key", request.header("Authorization"));
             assertEquals("test-value", request.header("X-Test"));
             assertEquals("test-model", request.body().getString("model"));
             assertEquals(32, request.body().getIntValue("max_tokens"));
@@ -321,13 +325,13 @@ class StarBotAiServiceTest {
             assertTrue(request.body().toJSONString().contains("当前消息"));
             if (provider == AiProvider.ANTHROPIC) {
                 assertEquals("/gateway/v1/messages", request.path());
-                assertEquals("test-key", request.header("x-api-key"));
                 assertNotNull(request.header("anthropic-version"));
                 assertNotNull(request.body().get("system"));
+                assertFalse(request.body().containsKey("temperature"));
             } else {
                 assertEquals("/gateway/chat/completions", request.path());
-                assertEquals("Bearer test-key", request.header("Authorization"));
                 assertEquals("custom-value", request.body().getString("custom_parameter"));
+                assertEquals(0.4, request.body().getDoubleValue("temperature"));
             }
         }
 
@@ -357,8 +361,27 @@ class StarBotAiServiceTest {
                 assertEquals("disabled", request.body().getJSONObject("thinking").getString("type"));
             } else {
                 assertEquals("/gateway/anthropic/v1/messages", request.path());
-                assertEquals("test-key", request.header("x-api-key"));
+                assertEquals("Bearer test-key", request.header("Authorization"));
             }
+        }
+
+        /**
+         * 验证切换到 Anthropic 后保留原有的额外请求体参数，并在发起请求时忽略这些参数
+         */
+        @Test
+        void ignoresSavedOpenAiExtraBodyAfterSwitchingToAnthropic() {
+            AiModel config = model(AiProvider.OPENAI);
+            config.setProvider(AiProvider.ANTHROPIC);
+            properties.getAi().getModels().put("default", config);
+            StarBotAiService service = context.getBean(StarBotAiService.class);
+
+            assertEquals("你好", service.chat("你好"));
+
+            assertEquals(1, requests.size());
+            Request request = requests.get(0);
+            assertEquals("/gateway/v1/messages", request.path());
+            assertFalse(request.body().containsKey("custom_parameter"));
+            assertEquals(Map.of("custom_parameter", "custom-value"), config.getExtraBody());
         }
 
         /**

@@ -74,7 +74,6 @@ public class AiChatModelFactory {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(prefix + "base-url 必须为有效的接口地址");
         }
-        Assert.isTrue(MapUtils.isEmpty(config.getExtraBody()) || config.getProvider() == AiProvider.OPENAI, prefix + "extra-body 仅支持 OPENAI 协议");
     }
 
     /**
@@ -124,7 +123,6 @@ public class AiChatModelFactory {
                 .maxRetries(config.getMaxRetries())
                 .customHeaders(config.getHeaders() == null ? Map.of() : config.getHeaders())
                 .model(config.getModel())
-                .temperature(config.getTemperature())
                 .maxTokens(config.getMaxTokens())
                 .build();
 

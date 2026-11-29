@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -30,7 +30,7 @@ import java.util.concurrent.CompletableFuture;
 public class HttpService {
     private final ThreadPoolTaskExecutor executor;
 
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
 
     private final StarBotCoreProperties properties;
 
@@ -48,9 +48,9 @@ public class HttpService {
     );
 
     @Autowired
-    public HttpService(@Qualifier("networkThreadPool") ThreadPoolTaskExecutor executor, RestTemplate restTemplate, StarBotCoreProperties properties) {
+    public HttpService(@Qualifier("networkThreadPool") ThreadPoolTaskExecutor executor, @Qualifier("restClient") RestClient restClient, StarBotCoreProperties properties) {
         this.executor = executor;
-        this.restTemplate = restTemplate;
+        this.restClient = restClient;
         this.properties = properties;
     }
 
@@ -80,7 +80,19 @@ public class HttpService {
 
         ResponseEntity<T> response;
         try {
-            response = restTemplate.exchange(url, method, httpEntity, responseType);
+            MediaType mediaType = responseType == byte[].class ? MediaType.APPLICATION_OCTET_STREAM : MediaType.TEXT_PLAIN;
+            Object body = httpEntity.getBody();
+            RestClient.RequestBodySpec request = restClient.method(method).uri(url).headers(headers -> {
+                headers.setAccept(List.of(mediaType, MediaType.APPLICATION_JSON, new MediaType("application", "*+json"), MediaType.ALL));
+                httpEntity.getHeaders().forEach((name, values) -> headers.put(name, new ArrayList<>(values)));
+                if (HttpMethod.POST.equals(method) && body == null && !headers.containsHeader(HttpHeaders.CONTENT_LENGTH)) {
+                    headers.setContentLength(0);
+                }
+            });
+            if (body != null) {
+                request.body(body);
+            }
+            response = request.retrieve().toEntity(responseType);
         } catch (Exception e) {
             if (properties.getDebug().isNetworkDebug()) {
                 long cost = System.currentTimeMillis() - startTime;

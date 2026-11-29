@@ -59,6 +59,14 @@
       "op": "=",
       "value": true
     },
+    "openai-provider": {
+      "scope": "parent",
+      "path": [
+        "provider"
+      ],
+      "op": "=",
+      "value": "OPENAI"
+    },
     "json-datasource": {
       "scope": "document",
       "path": [
@@ -1045,6 +1053,7 @@
                 "label": "采样温度",
                 "description": "回答的随机程度，越低越稳定，留空时使用服务商默认值",
                 "type": "number",
+                "visibleWhen": "openai-provider",
                 "nullable": true
               },
               {
@@ -1101,8 +1110,9 @@
               {
                 "key": "extra-body",
                 "label": "额外请求体参数",
-                "description": "额外请求体参数，仅 OpenAI 协议生效",
+                "description": "额外的 HTTP 请求体参数",
                 "type": "map",
+                "visibleWhen": "openai-provider",
                 "keyMeta": {
                   "label": "参数名",
                   "nonBlank": true

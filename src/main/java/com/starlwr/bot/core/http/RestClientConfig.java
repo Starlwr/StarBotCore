@@ -5,28 +5,32 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
 /**
- * RestTemplate 配置
+ * RestClient 配置
  */
 @Configuration
-public class RestTemplateConfig {
+public class RestClientConfig {
     private final StarBotCoreProperties properties;
 
     @Autowired
-    public RestTemplateConfig(StarBotCoreProperties properties) {
+    public RestClientConfig(StarBotCoreProperties properties) {
         this.properties = properties;
     }
 
     @Bean
-    public RestTemplate restTemplate() {
+    public RestClient restClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.of(properties.getNetwork().getConnectTimeout(), ChronoUnit.SECONDS));
         factory.setReadTimeout(Duration.of(properties.getNetwork().getReadTimeout(), ChronoUnit.SECONDS));
-        return new RestTemplate(factory);
+
+        DefaultUriBuilderFactory uriFactory = new DefaultUriBuilderFactory();
+        uriFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.URI_COMPONENT);
+        return RestClient.builder().requestFactory(factory).uriBuilderFactory(uriFactory).build();
     }
 }

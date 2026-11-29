@@ -201,6 +201,18 @@ test('邮件参数校验随总开关和 SMTP 身份认证分别启停', () => {
     }
 });
 
+test('采样温度和额外请求体参数仅在 OpenAI 兼容协议下显示', () => {
+    const meta = JSON.parse(fs.readFileSync(path.join(__dirname, '../../main/resources/config/config.json'), 'utf8'));
+    const fields = meta.groups.find(group => group.id === 'ai').fields.find(field => field.key === 'models').values.fields;
+    for (const key of ['temperature', 'extra-body']) {
+        const field = fields.find(field => field.key === key);
+        const visibleWhen = meta.conditions[field.visibleWhen];
+        assert.equal(engine.condition(visibleWhen, {parent:{provider:'OPENAI'}}), true);
+        assert.equal(engine.condition(visibleWhen, {parent:{provider:'ANTHROPIC'}}), false);
+        assert.equal(engine.condition(visibleWhen, {parent:{}}), false);
+    }
+});
+
 test('根据完整键自动归类，业务配置分层，高级配置保留完整 Spring 键名', () => {
     const path = text => Array.from(engine.customConfigPath(text));
     assert.deepEqual(path('test'), ['advanced', 'test']);
