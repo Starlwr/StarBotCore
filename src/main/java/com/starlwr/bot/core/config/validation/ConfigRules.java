@@ -3,10 +3,10 @@ package com.starlwr.bot.core.config.validation;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.Getter;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.StringUtils;
-import org.jetbrains.annotations.NotNull;
 
 import java.net.URI;
 import java.time.Duration;
@@ -605,7 +605,7 @@ public final class ConfigRules {
          * @param end 结束下标，不包含该位置
          * @return 子序列
          */
-        @NotNull
+        @NonNull
         @Override
         public CharSequence subSequence(int start, int end) {
             return new BoundedText(text.substring(start, end), budget);
@@ -615,7 +615,7 @@ public final class ConfigRules {
          * 获取字符串
          * @return 字符串
          */
-        @NotNull
+        @NonNull
         @Override
         public String toString() {
             return super.toString();

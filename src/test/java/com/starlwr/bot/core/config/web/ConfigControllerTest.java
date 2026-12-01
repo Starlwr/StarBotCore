@@ -6,7 +6,7 @@ import com.starlwr.bot.core.config.service.ConfigActionService;
 import com.starlwr.bot.core.config.service.ConfigEditService;
 import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
 import jakarta.servlet.ServletInputStream;
-import org.jetbrains.annotations.NotNull;
+import lombok.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -74,7 +74,7 @@ class ConfigControllerTest {
                  * 检测是否读取了未通过鉴权的请求正文
                  * @return 请求输入流
                  */
-                @NotNull
+                @NonNull
                 @Override
                 public ServletInputStream getInputStream() {
                     throw new AssertionError("鉴权前打开了请求正文");

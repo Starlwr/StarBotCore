@@ -247,15 +247,16 @@ public class ConfigMetaRegistry {
             for (Object item : additions) {
                 JSONObject addition = (JSONObject) item;
                 List<Object> path = new ArrayList<>(addition.getJSONArray("path"));
-                Declaration target = editors.get(path);
+                Declaration editor = editors.get(path);
+                JSONObject target = editor == null ? getOptionTemplate(path) : editor.field;
                 if (target == null) {
                     addDiagnostic("warning", path, getString(contributor, "source", contributor.getString("title")), "选项扩展的目标字段不存在", false);
                     continue;
                 }
-                JSONArray options = target.field.getJSONArray("options");
+                JSONArray options = target.getJSONArray("options");
                 if (options == null) {
                     options = new JSONArray();
-                    target.field.put("options", options);
+                    target.put("options", options);
                 }
                 for (Object option : addition.getJSONArray("options")) {
                     JSONObject choice = (JSONObject) option;
@@ -588,6 +589,38 @@ public class ConfigMetaRegistry {
         } catch (IllegalArgumentException e) {
             throw new IOException("Core 内置配置元数据 " + name + " 无效, 请检查 Core 安装包: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 根据包含 Map 条目通配符的路径查找选项字段
+     * @param path 字段路径
+     * @return 字段元数据，找不到时返回 null
+     */
+    private JSONObject getOptionTemplate(List<Object> path) {
+        int wildcard = path.indexOf("*");
+        if (wildcard < 1) {
+            return null;
+        }
+        Declaration parent = editors.get(path.subList(0, wildcard));
+        if (parent == null) {
+            return null;
+        }
+
+        JSONObject field = parent.field;
+        for (Object key : path.subList(wildcard, path.size())) {
+            if (field == null) {
+                return null;
+            }
+            if ("map".equals(field.getString("type")) && "*".equals(key)) {
+                field = field.getJSONObject("values");
+            } else if ("object".equals(field.getString("type")) && field.getJSONArray("fields") != null) {
+                field = field.getJSONArray("fields").stream().map(JSONObject.class::cast)
+                        .filter(child -> key.equals(child.getString("key"))).findFirst().orElse(null);
+            } else {
+                return null;
+            }
+        }
+        return field;
     }
 
     /**

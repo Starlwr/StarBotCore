@@ -3,6 +3,7 @@ package com.starlwr.bot.core.ai;
 import com.starlwr.bot.core.config.StarBotCoreProperties;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
@@ -30,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * AI 服务
  */
+@Slf4j
 @Service
 public class StarBotAiService {
     private final String defaultModel;
@@ -52,6 +54,11 @@ public class StarBotAiService {
         private final ChatClient client;
 
         /**
+         * 接口协议
+         */
+        private final String provider;
+
+        /**
          * 流式等待超时时间
          */
         private final Duration timeout;
@@ -69,8 +76,13 @@ public class StarBotAiService {
         Map<String, ModelClient> modelClients = new LinkedHashMap<>();
         for (Map.Entry<String, AiModel> entry : properties.getAi().getModels().entrySet()) {
             AiModel config = entry.getValue();
-            ChatClient client = ChatClient.builder(factory.create(entry.getKey(), config)).build();
-            modelClients.put(entry.getKey(), new ModelClient(client, Duration.ofSeconds(config.getTimeout()), config.getStructuredOutputMaxRepeatAttempts()));
+            ChatClient client = factory.create(entry.getKey(), config)
+                    .map(model -> ChatClient.builder(model).build())
+                    .orElse(null);
+            if (client == null) {
+                log.warn("AI 模型 {} 不可用, 请安装支持 {} 协议的插件", entry.getKey(), config.getProvider());
+            }
+            modelClients.put(entry.getKey(), new ModelClient(client, config.getProvider(), Duration.ofSeconds(config.getTimeout()), config.getStructuredOutputMaxRepeatAttempts()));
         }
 
         String defaultModel = properties.getAi().getDefaultModel();
@@ -105,6 +117,16 @@ public class StarBotAiService {
     }
 
     /**
+     * 检查指定模型是否可用
+     * @param name 模型配置名称，留空时使用默认模型
+     * @return 指定模型是否可用
+     */
+    public boolean isModelAvailable(String name) {
+        ModelClient model = clients.get(StringUtils.defaultIfBlank(name, defaultModel));
+        return !closing && model != null && model.getClient() != null;
+    }
+
+    /**
      * 查找指定配置的客户端
      * @param name 已配置的模型名称
      * @return 模型客户端
@@ -115,6 +137,7 @@ public class StarBotAiService {
         String modelName = StringUtils.defaultIfBlank(name, defaultModel);
         ModelClient client = clients.get(modelName);
         Assert.notNull(client, "AI 模型配置不存在: " + modelName);
+        Assert.state(client.getClient() != null, () -> "AI 模型 " + modelName + " 不可用，请安装支持 " + client.getProvider() + " 协议的插件");
         return client;
     }
 

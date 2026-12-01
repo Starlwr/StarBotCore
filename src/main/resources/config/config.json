@@ -65,7 +65,7 @@
         "provider"
       ],
       "op": "=",
-      "value": "OPENAI"
+      "value": "OpenAI"
     },
     "json-datasource": {
       "scope": "document",
@@ -1009,16 +1009,7 @@
                 "description": "模型的接口协议，按服务商文档填写",
                 "type": "string",
                 "required": true,
-                "options": [
-                  {
-                    "label": "OpenAI 兼容接口",
-                    "value": "OPENAI"
-                  },
-                  {
-                    "label": "Anthropic 兼容接口",
-                    "value": "ANTHROPIC"
-                  }
-                ]
+                "options": []
               },
               {
                 "key": "base-url",

@@ -207,8 +207,8 @@ test('采样温度和额外请求体参数仅在 OpenAI 兼容协议下显示', 
     for (const key of ['temperature', 'extra-body']) {
         const field = fields.find(field => field.key === key);
         const visibleWhen = meta.conditions[field.visibleWhen];
-        assert.equal(engine.condition(visibleWhen, {parent:{provider:'OPENAI'}}), true);
-        assert.equal(engine.condition(visibleWhen, {parent:{provider:'ANTHROPIC'}}), false);
+        assert.equal(engine.condition(visibleWhen, {parent:{provider:'OpenAI'}}), true);
+        assert.equal(engine.condition(visibleWhen, {parent:{provider:'Anthropic'}}), false);
         assert.equal(engine.condition(visibleWhen, {parent:{}}), false);
     }
 });

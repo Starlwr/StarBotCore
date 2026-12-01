@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.config.ConfigService;
+import com.starlwr.bot.core.config.ConfigValueConverter;
 import com.starlwr.bot.core.config.SpringPropertyBridge;
 import com.starlwr.bot.core.config.StarBotCoreProperties;
 import org.junit.jupiter.api.Test;
@@ -494,6 +495,44 @@ class ConfigMetaRegistryTest {
             assertThat(config.get("starbot.core.datasource.type")).isEqualTo("json");
         } finally {
             config.destroy();
+        }
+    }
+
+    /**
+     * 插件为模型 Map 的协议字段追加选项，缺少插件时校验指出当前模型的协议
+     */
+    @Test
+    void contributesAiProtocolOptionsToModelEntries() throws Exception {
+        Path configPath = directory.resolve("config.json");
+        Files.writeString(configPath, """
+                {"starbot":{"core":{"ai":{"models":{"local.v1":{"provider":"Custom",
+                "base-url":"https://example.com","api-key":"local-key","model":"test-model"}}}}}}
+                """);
+        Path plugins = directory.resolve("plugins");
+        ConfigMetaRegistry absent = new ConfigMetaRegistry(plugins);
+        ConfigService unavailable = new ConfigService(configPath, absent, new SpringPropertyBridge(absent), false);
+        try {
+            assertThat(unavailable.getStartupValidationErrors()).extracting(issue -> issue.getJSONArray("path").toJavaList(String.class))
+                    .containsExactly(List.of("starbot", "core", "ai", "models", "local.v1", "provider"));
+        } finally {
+            unavailable.destroy();
+        }
+
+        plugin("custom-provider", """
+                {"title":"自定义协议","basePath":["starbot","custom-provider"],"groups":[],
+                 "optionContributions":[{"path":["starbot","core","ai","models","*","provider"],
+                 "options":[{"label":"自定义协议","value":"Custom"}]}]}
+                """);
+        ConfigMetaRegistry installed = new ConfigMetaRegistry(plugins);
+        ConfigService available = new ConfigService(configPath, installed, new SpringPropertyBridge(installed), false);
+        try {
+            assertThat(available.getStartupValidationErrors()).isEmpty();
+            StarBotCoreProperties.Ai ai = available.get("starbot.core.ai", StarBotCoreProperties.Ai.class);
+            assertThat(ai.getModels().get("local.v1").getProvider()).isEqualTo("Custom");
+            assertThat(ConfigValueConverter.toTree(ai.getModels().get("local.v1")))
+                    .isInstanceOfSatisfying(JSONObject.class, model -> assertThat(model).containsEntry("provider", "Custom"));
+        } finally {
+            available.destroy();
         }
     }
 

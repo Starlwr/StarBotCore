@@ -1017,7 +1017,7 @@
     {
       "name": "nonEmptyOnlyWhen valid",
       "value": {
-        "provider": "OPENAI",
+        "provider": "OpenAI",
         "extra": {
           "x": 1
         }
@@ -1033,7 +1033,7 @@
             "provider"
           ],
           "op": "=",
-          "value": "OPENAI"
+          "value": "OpenAI"
         }
       },
       "expected": true
@@ -1041,7 +1041,7 @@
     {
       "name": "nonEmptyOnlyWhen invalid",
       "value": {
-        "provider": "ANTHROPIC",
+        "provider": "Anthropic",
         "extra": {
           "x": 1
         }
@@ -1057,7 +1057,7 @@
             "provider"
           ],
           "op": "=",
-          "value": "OPENAI"
+          "value": "OpenAI"
         }
       },
       "expected": false

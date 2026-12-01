@@ -146,7 +146,7 @@ class ConfigServiceTest {
 
             assertThat(Objects.requireNonNull(properties.getCommand()).getPrefix()).isEqualTo("!");
             assertThat(properties.getConfigCenter().isEnabled()).isFalse();
-            assertThatThrownBy(properties::getLog).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> Objects.requireNonNull(properties.getLog())).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -303,7 +303,7 @@ class ConfigServiceTest {
     @Test
     void preservesNullEmptyAndLiteralMapKeys() {
         try (Service service = service("""
-                {"starbot":{"core":{"ai":{"models":{"main.v1":{"provider":"OPENAI"}}}}},
+                {"starbot":{"core":{"ai":{"models":{"main.v1":{"provider":"OpenAI"}}}}},
                  "advanced":{"server.port":9000}}
                 """)) {
             assertThat(service.config.get("starbot.core.ai.models.main.v1.max-tokens", Integer.class)).isEqualTo(128);

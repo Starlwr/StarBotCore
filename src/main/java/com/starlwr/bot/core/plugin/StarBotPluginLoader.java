@@ -28,6 +28,7 @@ import org.springframework.core.type.StandardMethodMetadata;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -86,14 +87,28 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
         libs.addAll(scanJarFiles("lib"));
         libs.addAll(scanJarFiles("plugins-lib"));
 
-        Set<String> existsDependencies = new HashSet<>();
-        existsDependencies.add("starbot-core");
+        Set<String> existingDependencyIds = new HashSet<>();
+        existingDependencyIds.add("com.starlwr:starbot-core");
+        Set<String> artifactIdsWithMetadata = new HashSet<>();
+        Map<String, Set<String>> libraryNamesWithoutMetadata = new HashMap<>();
         for (File lib : libs) {
             Matcher matcher = jarPattern.matcher(lib.getName());
-            if (matcher.matches()) {
-                existsDependencies.add(matcher.group(1));
-            } else {
+            if (!matcher.matches()) {
                 log.error("无法解析的依赖: {}", lib.getName());
+                continue;
+            }
+
+            String artifactId = matcher.group(1);
+            try {
+                Set<String> libraryIds = getLibraryIds(lib, artifactId);
+                if (libraryIds.isEmpty()) {
+                    libraryNamesWithoutMetadata.computeIfAbsent(artifactId, ignored -> new HashSet<>()).add(lib.getName());
+                } else {
+                    artifactIdsWithMetadata.add(artifactId);
+                    existingDependencyIds.addAll(libraryIds);
+                }
+            } catch (IOException e) {
+                log.error("读取依赖 {} 异常", lib.getName(), e);
             }
         }
 
@@ -132,7 +147,10 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                                 JSONObject dependencyInfo = JSON.parseObject(json);
                                 plugin.setDependencies(dependencyInfo.getList("dependencies", Dependency.class));
                                 plugin.setPluginDependencies(dependencyInfo.getList("plugins", Dependency.class));
-                                missingDependencies.addAll(plugin.getDependencies().stream().filter(dependency -> !existsDependencies.contains(dependency.getArtifactId())).toList());
+                                missingDependencies.addAll(plugin.getDependencies().stream()
+                                        .filter(dependency -> !existingDependencyIds.contains(dependency.getId())
+                                                && !matchesLibraryName(dependency, artifactIdsWithMetadata, libraryNamesWithoutMetadata))
+                                        .toList());
                             }
                         } else if (entry.getName().endsWith(".class")) {
                             if (!entry.getName().contains("META-INF") && !entry.getName().contains("module-info") && !entry.getName().contains("package-info") && !entry.getName().contains("$")) {
@@ -275,6 +293,40 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
      */
     public List<StarBotPlugin> getPlugins() {
         return List.copyOf(plugins);
+    }
+
+    /**
+     * 获取依赖 JAR 中与文件名对应的 Maven 坐标
+     * @param lib 依赖 JAR
+     * @param artifactId 文件名中的构件名称
+     * @return 依赖坐标集合
+     */
+    private Set<String> getLibraryIds(File lib, String artifactId) throws IOException {
+        String prefix = "META-INF/maven/";
+        String suffix = "/" + artifactId + "/pom.properties";
+        try (JarFile jar = new JarFile(lib)) {
+            return jar.stream().map(JarEntry::getName)
+                    .filter(name -> name.startsWith(prefix) && name.endsWith(suffix) && name.length() > prefix.length() + suffix.length())
+                    .map(name -> name.substring(prefix.length(), name.length() - suffix.length()) + ":" + artifactId)
+                    .collect(Collectors.toSet());
+        }
+    }
+
+    /**
+     * 根据文件名匹配缺少 Maven 元数据的依赖
+     * @param dependency 插件声明的依赖
+     * @param artifactIdsWithMetadata 已识别 Maven 坐标的构件名称集合
+     * @param libraryNamesWithoutMetadata 缺少 Maven 元数据的构件与文件名映射
+     * @return 是否找到匹配的依赖文件
+     */
+    private boolean matchesLibraryName(Dependency dependency, Set<String> artifactIdsWithMetadata,
+                                       Map<String, Set<String>> libraryNamesWithoutMetadata) {
+        String artifactId = dependency.getArtifactId();
+        Set<String> names = libraryNamesWithoutMetadata.getOrDefault(artifactId, Set.of());
+        if (artifactIdsWithMetadata.contains(artifactId)) {
+            return names.contains(artifactId + "-" + dependency.getVersion() + ".jar");
+        }
+        return !names.isEmpty();
     }
 
     /**

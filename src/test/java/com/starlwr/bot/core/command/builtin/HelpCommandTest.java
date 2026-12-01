@@ -15,7 +15,7 @@ import com.starlwr.bot.core.painter.CommonPainter;
 import com.starlwr.bot.core.painter.StarBotCommonPainterFactory;
 import com.starlwr.bot.core.painter.TextWithStyle;
 import com.starlwr.bot.core.plugin.StarBotPluginLoader;
-import org.jetbrains.annotations.NotNull;
+import lombok.NonNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.info.BuildProperties;
@@ -332,7 +332,7 @@ class HelpCommandTest {
             public CommonPainter create(int width, int height, boolean autoExpand) {
                 return new CommonPainter(build, properties, font, width, height, autoExpand) {
                     @Override
-                    public CommonPainter drawTextWithStyle(@NotNull List<TextWithStyle> texts, Point location, boolean autoWrap, int marginRight) {
+                    public CommonPainter drawTextWithStyle(@NonNull List<TextWithStyle> texts, Point location, boolean autoWrap, int marginRight) {
                         texts.forEach(text -> drawnTexts.add(text.getText()));
                         return super.drawTextWithStyle(texts, location, autoWrap, marginRight);
                     }

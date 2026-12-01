@@ -15,7 +15,7 @@ public class AiModel {
     /**
      * 接口协议
      */
-    private AiProvider provider;
+    private String provider;
 
     /**
      * API 接口地址

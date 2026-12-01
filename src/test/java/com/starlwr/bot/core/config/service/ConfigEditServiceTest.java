@@ -812,11 +812,24 @@ class ConfigEditServiceTest {
      */
     @Test
     void validatesAiTimeoutInSeconds() throws Exception {
+        Path plugins = Files.createDirectories(directory.resolve("plugins"));
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugins.resolve("provider.jar")))) {
+            entry(jar, "plugin.json", """
+                    {"groupId":"test","artifactId":"provider","name":"测试协议插件"}
+                    """);
+            entry(jar, "config/config.json", """
+                    {"title":"测试协议插件","basePath":["starbot","provider"],"groups":[],
+                     "optionContributions":[{"path":["starbot","core","ai","models","*","provider"],
+                     "options":[{"label":"OpenAI 兼容接口","value":"OpenAI"}]}]}
+                    """);
+        }
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         try {
             ConfigEditService editService = new ConfigEditService(config, springPropertyBridge);
             String raw = """
-                    {"starbot":{"core":{"ai":{"models":{"demo":{"provider":"OPENAI","base-url":"https://api.example.com",
+                    {"starbot":{"core":{"ai":{"models":{"demo":{"provider":"OpenAI","base-url":"https://api.example.com",
                     "api-key":"demo-token","model":"demo","timeout":%s}}}}}}
                     """;
             List<String> timeoutPath = List.of("starbot", "core", "ai", "models", "demo", "timeout");
