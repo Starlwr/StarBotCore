@@ -104,7 +104,7 @@ public class ConfigValueConverter {
         if (type == Object.class || type == Map.class || type == List.class || type == Collection.class) {
             Object result = toTree(value);
             if (type != Object.class && !((Class<?>) type).isInstance(result)) {
-                throw new IllegalArgumentException("配置类型不匹配: " + type.getTypeName());
+                throw new IllegalArgumentException("配置类型不匹配：" + type.getTypeName());
             }
             return (T) result;
         }

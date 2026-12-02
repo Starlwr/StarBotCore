@@ -6,7 +6,7 @@ import org.apache.commons.collections4.multiset.HashMultiSet;
 import java.util.*;
 
 /**
- * 固定大小的集合队列(滑动窗口)
+ * 固定大小的集合队列（滑动窗口）
  * @param <T> 元素类型
  */
 public class FixedSizeSetQueue<T> {

@@ -45,6 +45,6 @@ public class ColorConverter implements Converter<String, Color> {
         } catch (Exception ignored) {
         }
 
-        throw new IllegalArgumentException("无法解析配置文件中的颜色值: " + source);
+        throw new IllegalArgumentException("无法解析配置文件中的颜色值：" + source);
     }
 }

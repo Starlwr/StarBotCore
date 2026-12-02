@@ -37,7 +37,7 @@ public class StarBotSenderService {
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReadyEvent() {
         properties.getSender().forEach(this::addSender);
-        log.info("已加载 {} 个推送平台: [{}]", senders.size(), senders.values().stream().map(Sender::getName).collect(Collectors.joining(", ")));
+        log.info("已加载 {} 个推送平台：[{}]", senders.size(), senders.values().stream().map(Sender::getName).collect(Collectors.joining("，")));
     }
 
     /**
@@ -55,11 +55,11 @@ public class StarBotSenderService {
      */
     public synchronized void addSender(@NonNull Sender sender) {
         if (StringUtils.isBlank(sender.getName())) {
-            throw new IllegalArgumentException("推送平台名称不能为空, 请检查 application.yml 配置文件");
+            throw new IllegalArgumentException("推送平台名称不能为空，请检查 application.yml 配置文件");
         }
 
         if (senders.containsKey(sender.getName())) {
-            throw new IllegalArgumentException("已存在名称为 " + sender.getName() + " 的推送平台, 请检查 application.yml 配置文件中是否存在重名的推送平台配置");
+            throw new IllegalArgumentException("已存在名称为 " + sender.getName() + " 的推送平台，请检查 application.yml 配置文件中是否存在重名的推送平台配置");
         }
 
         senders.put(sender.getName(), sender);

@@ -155,7 +155,7 @@ class ConfigActionServiceTest {
                     await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
                         JSONObject status = service.getStatus(result.getString("id"));
                         assertThat(status.getString("state")).isEqualTo("failed");
-                        assertThat(status.getString("message")).isEqualTo("执行出错, 详情请查看 StarBot 控制台: java.lang.IllegalStateException: 测试动作失败");
+                        assertThat(status.getString("message")).isEqualTo("执行出错，详情请查看 StarBot 控制台：java.lang.IllegalStateException：测试动作失败");
                     });
                     assertThat(appender.list).singleElement().satisfies(event -> {
                         assertThat(event.getFormattedMessage()).contains("配置动作执行失败");
@@ -179,7 +179,7 @@ class ConfigActionServiceTest {
         try (ConfigActionService service = createActions(registry(true, ConstructorFailingAction.class))) {
             JSONObject result = service.execute(request(new JSONObject()));
             assertThat(result.getString("state")).isEqualTo("failed");
-            assertThat(result.getString("message")).isEqualTo("执行出错, 详情请查看 StarBot 控制台: java.lang.IllegalArgumentException");
+            assertThat(result.getString("message")).isEqualTo("执行出错，详情请查看 StarBot 控制台：java.lang.IllegalArgumentException");
         }
     }
 

@@ -270,17 +270,17 @@ public class WordCloudPainter {
      */
     public static Optional<BufferedImage> renderWordCloud(@NonNull List<WordItem> words, int width, int height, @NonNull Font font, int limit) {
         if (CollectionUtils.isEmpty(words)) {
-            log.warn("绘制词云图失败, 词条列表不能为空");
+            log.warn("绘制词云图失败，词条列表不能为空");
             return Optional.empty();
         }
 
         if (width <= 0 || height <= 0) {
-            log.warn("绘制词云图失败, 图表宽高必须大于 0");
+            log.warn("绘制词云图失败，图表宽高必须大于 0");
             return Optional.empty();
         }
 
         if (limit <= 0) {
-            log.warn("绘制词云图失败, 词条数量上限必须大于 0");
+            log.warn("绘制词云图失败，词条数量上限必须大于 0");
             return Optional.empty();
         }
 
@@ -294,7 +294,7 @@ public class WordCloudPainter {
         }
 
         if (MapUtils.isEmpty(merged)) {
-            log.warn("绘制词云图失败, 有效词条列表不能为空");
+            log.warn("绘制词云图失败，有效词条列表不能为空");
             return Optional.empty();
         }
 
@@ -329,7 +329,7 @@ public class WordCloudPainter {
         }
 
         if (layout.getPlaced() == 0) {
-            log.warn("绘制词云图失败, 画布空间不足, 没有任何词条可以放入");
+            log.warn("绘制词云图失败，画布空间不足，没有任何词条可以放入");
             return Optional.empty();
         }
 

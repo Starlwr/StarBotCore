@@ -264,7 +264,7 @@ class StarBotAiServiceTest {
             assertThat(service.isModelAvailable(" ")).isEqualTo(anthropicInstalled);
             assertThat(service.isModelAvailable("missing")).isFalse();
             assertThatThrownBy(() -> service.chat("missing", new Prompt("你好"))).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("AI 模型配置不存在: missing");
+                    .hasMessage("AI 模型配置不存在：missing");
 
             if (anthropicInstalled) {
                 assertThat(service.chat("你好")).isEqualTo("anthropic-model");
@@ -295,7 +295,7 @@ class StarBotAiServiceTest {
         runner.withBean("firstProvider", AiChatModelProvider.class, () -> testProvider(OPENAI))
                 .withBean("secondProvider", AiChatModelProvider.class, () -> testProvider(OPENAI))
                 .run(context -> assertThat(context).hasFailed().getFailure()
-                        .hasRootCauseMessage("重复的 AI 模型接口协议实现: OpenAI"));
+                        .hasRootCauseMessage("重复的 AI 模型接口协议实现：OpenAI"));
     }
 
     /**

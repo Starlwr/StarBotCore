@@ -23,8 +23,8 @@ public class AiChatModelFactory {
     public AiChatModelFactory(List<AiChatModelProvider> providers) {
         for (AiChatModelProvider candidate : providers) {
             String provider = candidate.getProvider();
-            Assert.hasText(provider, "AI 模型的接口协议不能为空: " + candidate.getClass().getName());
-            Assert.isTrue(this.providers.putIfAbsent(provider, candidate) == null, "重复的 AI 模型接口协议实现: " + provider);
+            Assert.hasText(provider, "AI 模型的接口协议不能为空：" + candidate.getClass().getName());
+            Assert.isTrue(this.providers.putIfAbsent(provider, candidate) == null, "重复的 AI 模型接口协议实现：" + provider);
         }
     }
 

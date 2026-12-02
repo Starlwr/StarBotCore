@@ -77,7 +77,7 @@ public final class CommandMessage {
     private final String content;
 
     /**
-     * 是否包含对机器人的提及 (@)
+     * 是否包含对机器人的提及（@）
      */
     private final boolean mentioned;
 

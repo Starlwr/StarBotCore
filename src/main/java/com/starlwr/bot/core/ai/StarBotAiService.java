@@ -80,7 +80,7 @@ public class StarBotAiService {
                     .map(model -> ChatClient.builder(model).build())
                     .orElse(null);
             if (client == null) {
-                log.warn("AI 模型 {} 不可用, 请安装支持 {} 协议的插件", entry.getKey(), config.getProvider());
+                log.warn("AI 模型 {} 不可用，请安装支持 {} 协议的插件", entry.getKey(), config.getProvider());
             }
             modelClients.put(entry.getKey(), new ModelClient(client, config.getProvider(), Duration.ofSeconds(config.getTimeout()), config.getStructuredOutputMaxRepeatAttempts()));
         }
@@ -136,7 +136,7 @@ public class StarBotAiService {
         Assert.state(!closing, "AI 服务已关闭");
         String modelName = StringUtils.defaultIfBlank(name, defaultModel);
         ModelClient client = clients.get(modelName);
-        Assert.notNull(client, "AI 模型配置不存在: " + modelName);
+        Assert.notNull(client, "AI 模型配置不存在：" + modelName);
         Assert.state(client.getClient() != null, () -> "AI 模型 " + modelName + " 不可用，请安装支持 " + client.getProvider() + " 协议的插件");
         return client;
     }

@@ -116,7 +116,7 @@ public final class SpringPropertyBridge {
          * @return 包含重复属性及两处原始路径的错误消息
          */
         public String message() {
-            return "Spring 属性 " + key + " 重复配置: " + JSON.toJSONString(first) + " 与 " + JSON.toJSONString(second);
+            return "Spring 属性 " + key + " 重复配置：" + JSON.toJSONString(first) + " 与 " + JSON.toJSONString(second);
         }
     }
 

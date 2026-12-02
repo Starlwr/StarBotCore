@@ -126,7 +126,7 @@ public final class ConfigRules {
                 case "parent" -> parent;
                 case "current" -> current;
                 case "document" -> document;
-                default -> throw new IllegalArgumentException("未知条件作用域: " + scope);
+                default -> throw new IllegalArgumentException("未知条件作用域：" + scope);
             };
         }
 
@@ -199,7 +199,7 @@ public final class ConfigRules {
             case "between" -> b instanceof List<?> range && range.size() == 2
                     && compare(a, ">=", range.get(0)) && compare(a, "<=", range.get(1));
             case "!between" -> !compare(a, "between", b);
-            default -> throw new IllegalArgumentException("未知比较符: " + op);
+            default -> throw new IllegalArgumentException("未知比较符：" + op);
         };
     }
 
@@ -396,7 +396,7 @@ public final class ConfigRules {
                     default -> count <= 1;
                 };
             }
-            default -> throw new IllegalArgumentException("未知校验规则: " + name);
+            default -> throw new IllegalArgumentException("未知校验规则：" + name);
         };
     }
 
@@ -537,7 +537,7 @@ public final class ConfigRules {
     private static Pattern compilePattern(String regex) {
         if (regex == null || regex.length() > 256 || regex.contains("(?") || regex.matches(".*\\\\[1-9].*")
                 || regex.matches(".*\\)[*+?{].*")) {
-            throw new IllegalArgumentException("正则最多 256 字符, 不支持环视, 反向引用或对分组重复量化");
+            throw new IllegalArgumentException("正则最多 256 字符，不支持环视，反向引用或对分组重复量化");
         }
         return Pattern.compile(regex);
     }

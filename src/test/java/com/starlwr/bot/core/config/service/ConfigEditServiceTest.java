@@ -662,7 +662,7 @@ class ConfigEditServiceTest {
             ConfigException previewError = catchThrowableOfType(ConfigException.class,
                     () -> editService.preview(JSONObject.of("raw", "{")));
             assertThat(previewError.getStatus()).isEqualTo(422);
-            assertThat(previewError).hasMessage("JSON 格式错误, 请在原文中修正");
+            assertThat(previewError).hasMessage("JSON 格式错误，请在原文中修正");
             editService.save(JSONObject.of("raw", "{\"advanced\":{\"example.map[key.v1]\":false},\"starbot\":{\"unknown\":{\"empty\":[]}}}"));
             JSONObject data = editService.read().getJSONObject("data");
             assertThat(data.getJSONObject("advanced")).containsEntry("example.map[key.v1]", false);

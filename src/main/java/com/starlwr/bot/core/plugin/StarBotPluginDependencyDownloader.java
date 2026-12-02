@@ -64,15 +64,15 @@ public class StarBotPluginDependencyDownloader {
             return;
         }
 
-        log.info("检测到存在 {} 个缺少的插件依赖: {}", dependencies.size(), dependencies.stream().map(dependency -> dependency.getArtifactId() + "-" + dependency.getVersion()).collect(Collectors.joining(", ")));
+        log.info("检测到存在 {} 个缺少的插件依赖：{}", dependencies.size(), dependencies.stream().map(dependency -> dependency.getArtifactId() + "-" + dependency.getVersion()).collect(Collectors.joining("，")));
 
         if (arguments.containsOption("skip-download-dependency")) {
-            log.warn("插件依赖不完整, 已跳过依赖自动下载(--skip-download-dependency), 将有部分插件功能受限, 建议手动补全依赖后运行");
+            log.warn("插件依赖不完整，已跳过依赖自动下载（--skip-download-dependency），将有部分插件功能受限，建议手动补全依赖后运行");
             return;
         }
 
         if (!properties.getPlugin().isAutoDownloadDependency()) {
-            log.warn("插件依赖不完整, 已配置跳过依赖自动下载, 将有部分插件功能受限, 建议开启自动下载依赖或手动补全依赖后运行");
+            log.warn("插件依赖不完整，已配置跳过依赖自动下载，将有部分插件功能受限，建议开启自动下载依赖或手动补全依赖后运行");
             return;
         }
 
@@ -83,7 +83,7 @@ public class StarBotPluginDependencyDownloader {
         if (CollectionUtils.isEmpty(failedDependencies)) {
             log.info("依赖下载成功");
         } else {
-            log.warn("依赖下载完毕, 存在未下载成功的依赖: {}", failedDependencies.stream().map(dependency -> dependency.getArtifactId() + "-" + dependency.getVersion()).collect(Collectors.joining(", ")));
+            log.warn("依赖下载完毕，存在未下载成功的依赖：{}", failedDependencies.stream().map(dependency -> dependency.getArtifactId() + "-" + dependency.getVersion()).collect(Collectors.joining("，")));
         }
 
         log.info("即将在 3 秒后重新启动 StarBot");

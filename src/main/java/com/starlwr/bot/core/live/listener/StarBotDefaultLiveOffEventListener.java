@@ -28,7 +28,7 @@ public class StarBotDefaultLiveOffEventListener {
     @Order(-20000)
     @EventListener
     public void onLiveOffEvent(LiveOffEvent event) {
-        log.info("[{}] [下播] {}(UID: {}, 房间号: {})", event.getPlatform(), event.getSource().getUname(), event.getSource().getUid(), event.getSource().getRoomIdString());
+        log.info("[{}] [下播] {}（UID：{}，房间号：{}）", event.getPlatform(), event.getSource().getUname(), event.getSource().getUid(), event.getSource().getRoomIdString());
 
         liveDataService.setLiveStatus(event.getPlatform(), event.getSource().getUid(), false);
         liveDataService.setLiveEndTime(event.getPlatform(), event.getSource().getUid(), event.getTimestamp());

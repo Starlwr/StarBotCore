@@ -14,7 +14,7 @@ import lombok.ToString;
 import java.time.Instant;
 
 /**
- * 随机礼物事件 (盲盒等)
+ * 随机礼物事件（盲盒等）
  */
 @Getter
 @Setter

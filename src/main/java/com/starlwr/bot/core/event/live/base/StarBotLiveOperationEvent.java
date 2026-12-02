@@ -11,7 +11,7 @@ import lombok.ToString;
 import java.time.Instant;
 
 /**
- * 直播间操作事件 (进房、关注、分享、点赞等)
+ * 直播间操作事件（进房、关注、分享、点赞等）
  */
 @Getter
 @Setter

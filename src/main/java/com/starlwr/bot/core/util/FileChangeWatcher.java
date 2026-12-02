@@ -60,7 +60,7 @@ public class FileChangeWatcher implements AutoCloseable {
         try {
             watcher.close();
         } catch (IOException e) {
-            log.warn("{} 文件监听关闭失败: {}", name, path, e);
+            log.warn("{} 文件监听关闭失败：{}", name, path, e);
         }
     }
 
@@ -109,7 +109,7 @@ public class FileChangeWatcher implements AutoCloseable {
             Thread.currentThread().interrupt();
         } catch (ClosedWatchServiceException ignored) {
         } catch (IOException | RuntimeException e) {
-            log.warn("{} 文件监听已停止: {}", name, path, e);
+            log.warn("{} 文件监听已停止：{}", name, path, e);
         }
     }
 

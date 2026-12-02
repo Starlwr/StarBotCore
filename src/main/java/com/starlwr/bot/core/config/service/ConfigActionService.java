@@ -101,7 +101,7 @@ public class ConfigActionService implements AutoCloseable {
          * @return 当前任务状态
          */
         private JSONObject getStatus() {
-            return completion.getNow(JSONObject.of("id", id, "state", "running", "message", "正在执行, 请稍候"));
+            return completion.getNow(JSONObject.of("id", id, "state", "running", "message", "正在执行，请稍候"));
         }
     }
 
@@ -163,12 +163,12 @@ public class ConfigActionService implements AutoCloseable {
 
         // 拒绝使用声明本身有错误的字段，例如同一个必填字段没有各插件都接受的取值
         if (registry.getDeclarations().stream().anyMatch(item -> item.getField().getBooleanValue("conflicted") && !item.getField().getBooleanValue("typeConflict") && includesPath(parameters, item.getPath()))) {
-            throw new ConfigException(422, "此操作所需的配置元数据不兼容, 请调整相关插件后再试");
+            throw new ConfigException(422, "此操作所需的配置元数据不兼容，请调整相关插件后再试");
         }
 
         // 同一高级配置的建议值或类型不一致时，需要手动解决冲突
         if (registry.hasUnresolvedConflicts(draft, path -> includesPath(parameters, path))) {
-            throw new ConfigException(422, "此操作需要的参数配置存在冲突, 请先选择配置值");
+            throw new ConfigException(422, "此操作需要的参数配置存在冲突，请先选择配置值");
         }
 
         // 检查业务配置和高级配置是否都是对象
@@ -212,7 +212,7 @@ public class ConfigActionService implements AutoCloseable {
         Task task;
         synchronized (this) {
             if (closed) {
-                throw new ConfigException(503, "配置服务正在关闭, 请稍后重试");
+                throw new ConfigException(503, "配置服务正在关闭，请稍后重试");
             }
             List<String> key = List.of(module, groupId, actionId);
             task = tasks.get(key);
@@ -222,7 +222,7 @@ public class ConfigActionService implements AutoCloseable {
                 try {
                     executor.execute(() -> run(submitted, action, arguments, module, groupId));
                 } catch (RejectedExecutionException e) {
-                    throw new ConfigException(429, "正在执行的操作较多, 请稍后再试");
+                    throw new ConfigException(429, "正在执行的操作较多，请稍后再试");
                 }
                 tasks.put(key, task);
             }
@@ -239,7 +239,7 @@ public class ConfigActionService implements AutoCloseable {
     public synchronized JSONObject getStatus(String id) {
         return tasks.values().stream()
                 .filter(task -> task.id.equals(id)).findFirst().map(Task::getStatus)
-                .orElseThrow(() -> new ConfigException(404, "执行记录已失效, 请重新操作"));
+                .orElseThrow(() -> new ConfigException(404, "执行记录已失效，请重新操作"));
     }
 
     /**
@@ -338,10 +338,10 @@ public class ConfigActionService implements AutoCloseable {
             task.completion.complete(JSONObject.of("id", task.id, "state", "succeeded", "message",
                     StringUtils.isBlank(message) ? "执行成功" : message));
         } catch (Exception | LinkageError e) {
-            log.error("配置动作执行失败: {}/{}/{}", module, group, action.getString("id"), e);
+            log.error("配置动作执行失败：{}/{}/{}", module, group, action.getString("id"), e);
             Throwable failure = e instanceof InvocationTargetException invocation && invocation.getCause() != null ? invocation.getCause() : e;
-            String message = "执行出错, 详情请查看 StarBot 控制台: " + failure.getClass().getName()
-                    + (StringUtils.isBlank(failure.getMessage()) ? "" : ": " + failure.getMessage());
+            String message = "执行出错，详情请查看 StarBot 控制台：" + failure.getClass().getName()
+                    + (StringUtils.isBlank(failure.getMessage()) ? "" : "：" + failure.getMessage());
             task.completion.complete(JSONObject.of("id", task.id, "state", "failed", "message", message));
         }
     }
@@ -357,7 +357,7 @@ public class ConfigActionService implements AutoCloseable {
         Object value = source;
         for (Object part : parameterPath(selector)) {
             if (!(value instanceof Map<?, ?> map)) {
-                throw new ConfigException(422, "配置路径的上级需要是对象, 请检查相关配置");
+                throw new ConfigException(422, "配置路径的上级需要是对象，请检查相关配置");
             }
             value = map.containsKey(part) ? map.get(part) : ConfigValueUtil.UNSET;
             if (value == ConfigValueUtil.UNSET) {

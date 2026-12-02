@@ -164,7 +164,7 @@ public class ConfigEditService {
         } catch (ConfigException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new ConfigException(422, "JSON 格式错误, 请在原文中修正");
+            throw new ConfigException(422, "JSON 格式错误，请在原文中修正");
         }
     }
 
@@ -201,7 +201,7 @@ public class ConfigEditService {
             if (!result.containsKey("conflicts")) {
                 result.put("conflicts", registry.getConflicts(new JSONObject()));
             }
-            result.put("error", e instanceof ConfigException ? e.getMessage() : "JSON 格式错误, 请在原文中修正");
+            result.put("error", e instanceof ConfigException ? e.getMessage() : "JSON 格式错误，请在原文中修正");
         }
         return result;
     }
@@ -369,7 +369,7 @@ public class ConfigEditService {
         } catch (IllegalArgumentException e) {
             throw new ConfigException(422, e.getMessage());
         } catch (RuntimeException e) {
-            throw new ConfigException(422, "JSON 格式错误, 请在原文中修正");
+            throw new ConfigException(422, "JSON 格式错误，请在原文中修正");
         }
         for (String key : List.of("starbot", "advanced")) {
             if (object.containsKey(key) && !(object.get(key) instanceof Map<?, ?>)) {

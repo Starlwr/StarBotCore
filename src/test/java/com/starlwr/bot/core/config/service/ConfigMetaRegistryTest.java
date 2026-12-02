@@ -61,7 +61,7 @@ class ConfigMetaRegistryTest {
         assertThat(registry.getDiagnostics()).singleElement().satisfies(issue -> {
             assertThat(issue.getString("title")).isEqualTo("同一配置前缀声明了不同配置类");
             assertThat(issue.getJSONArray("sources").toJSONString()).contains(
-                    "Module a (test:a)", "Module b (test:b)", "[\"starbot\",\"demo\"]",
+                    "Module a（test:a）", "Module b（test:b）", "[\"starbot\",\"demo\"]",
                     "example.Properties_a", "example.Properties_b");
         });
 
@@ -423,7 +423,7 @@ class ConfigMetaRegistryTest {
         ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
         List<JSONObject> issues = registry.getDiagnostics();
         assertThat(issues).hasSize(5).anySatisfy(issue -> {
-            assertThat(issue.getString("source")).isEqualTo("c (c.jar)");
+            assertThat(issue.getString("source")).isEqualTo("c（c.jar）");
             assertThat(issue.getString("message")).contains("第 1 组「常规」", "第 2 组「网络」", "分组 ID「main」");
         }).anySatisfy(issue -> {
             assertThat(issue.getString("title")).isEqualTo("业务配置路径重复声明");

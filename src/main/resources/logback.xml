@@ -15,7 +15,7 @@
         </filter>
         <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
             <pattern>
-                %clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr(${PID:- }){magenta} --- [%clr(%20.20t)] %clr(%-40.40logger{39}){cyan} : %msg%n%ex
+                %clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr(${PID:- }){magenta} --- [%clr(%20.20t)] %clr(%-40.40logger{39}){cyan}：%msg%n%ex
             </pattern>
             <charset>utf-8</charset>
         </encoder>
@@ -41,7 +41,7 @@
             <fileNamePattern>logs/%d{yyyy-MM,aux}/starbot-%d{yyyy-MM-dd}.log</fileNamePattern>
         </rollingPolicy>
         <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %5p ${PID:- } --- [%20.20t] %-40.40logger{39} : %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %5p ${PID:- } --- [%20.20t] %-40.40logger{39}：%msg%n</pattern>
             <charset>utf-8</charset>
         </encoder>
     </appender>
@@ -59,7 +59,7 @@
             <fileNamePattern>debug/Event/%d{yyyy-MM,aux}/starbot-event-%d{yyyy-MM-dd}.log</fileNamePattern>
         </rollingPolicy>
         <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} : %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS}：%msg%n</pattern>
             <charset>utf-8</charset>
         </encoder>
     </appender>
@@ -77,7 +77,7 @@
             <fileNamePattern>debug/Network/%d{yyyy-MM,aux}/starbot-network-%d{yyyy-MM-dd}.log</fileNamePattern>
         </rollingPolicy>
         <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %5p --- [%20.20t] : %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %5p --- [%20.20t]：%msg%n</pattern>
             <charset>utf-8</charset>
         </encoder>
     </appender>

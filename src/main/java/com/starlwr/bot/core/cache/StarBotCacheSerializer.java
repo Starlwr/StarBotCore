@@ -64,7 +64,7 @@ public interface StarBotCacheSerializer<T> {
      */
     StarBotCacheSerializer<Character> CHARACTER = of(Object::toString, value -> {
         if (value.length() != 1) {
-            throw new IllegalArgumentException("无效的字符: " + value);
+            throw new IllegalArgumentException("无效的字符：" + value);
         }
 
         return value.charAt(0);
@@ -82,7 +82,7 @@ public interface StarBotCacheSerializer<T> {
             return false;
         }
 
-        throw new IllegalArgumentException("无效的布尔值: " + value);
+        throw new IllegalArgumentException("无效的布尔值：" + value);
     });
 
     /**

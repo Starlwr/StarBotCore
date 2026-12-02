@@ -56,7 +56,7 @@ public class StarBotMessageSender {
     public void send(Message message) {
         Optional<Sender> optionalSender = senderService.getSender(message.getPlatform());
         if (optionalSender.isEmpty()) {
-            log.warn("未找到 {} 推送平台配置, 请检查配置文件是否正确配置, 已丢弃消息: [{}] {}: {}", message.getPlatform(), message.getType().getStr(), message.getNum(), message.getDisplay());
+            log.warn("未找到 {} 推送平台配置，请检查配置文件是否正确配置，已丢弃消息：[{}] {}：{}", message.getPlatform(), message.getType().getStr(), message.getNum(), message.getDisplay());
             return;
         }
 
@@ -119,7 +119,7 @@ public class StarBotMessageSender {
 
         for (Predicate<Message> interceptor : message.getOnBeforeSendInterceptors()) {
             if (!interceptor.test(message)) {
-                log.info("已取消发送消息: StarBot -> {} ([{}] {}) [{}]: {}", sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
+                log.info("已取消发送消息：StarBot -> {}（[{}] {}） [{}]：{}", sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
                 return;
             }
         }
@@ -131,29 +131,29 @@ public class StarBotMessageSender {
             try {
                 callback.run();
             } catch (Exception e) {
-                log.error("执行消息发送完毕回调异常: [{}]{}", message.getSequence(), message.getDisplay(), e);
+                log.error("执行消息发送完毕回调异常：[{}]{}", message.getSequence(), message.getDisplay(), e);
             }
         }
 
         if (result.getInteger("code") == 0) {
             message.setId(result.getString("id"));
-            log.info("StarBot -> {} ([{}] {}) [{}]: {}", sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
+            log.info("StarBot -> {}（[{}] {}） [{}]：{}", sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
 
             for (Runnable callback : message.getOnSuccessCallbacks()) {
                 try {
                     callback.run();
                 } catch (Exception e) {
-                    log.error("执行消息发送成功回调异常: [{}]{}", message.getSequence(), message.getDisplay(), e);
+                    log.error("执行消息发送成功回调异常：[{}]{}", message.getSequence(), message.getDisplay(), e);
                 }
             }
         } else {
-            log.error("消息发送失败 ({}): StarBot -> {} ([{}] {}) [{}]: {}", result.getString("message"), sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
+            log.error("消息发送失败（{}）：StarBot -> {}（[{}] {}） [{}]：{}", result.getString("message"), sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
 
             for (Runnable callback : message.getOnFailureCallbacks()) {
                 try {
                     callback.run();
                 } catch (Exception e) {
-                    log.error("执行消息发送失败回调异常: [{}]{}", message.getSequence(), message.getDisplay(), e);
+                    log.error("执行消息发送失败回调异常：[{}]{}", message.getSequence(), message.getDisplay(), e);
                 }
             }
         }

@@ -124,34 +124,34 @@ public class StarBotCommandPolicy {
             } else {
                 JSONArray rules = JSON.parseArray(content);
                 if (rules == null) {
-                    throw new IllegalArgumentException("命令禁用配置文件格式异常: " + path + ", 请检查后再尝试启动");
+                    throw new IllegalArgumentException("命令禁用配置文件格式异常：" + path + "，请检查后再尝试启动");
                 }
 
                 for (Object entry : rules) {
                     if (!(entry instanceof JSONObject rule) || !(rule.get("platform") instanceof String platform) || StringUtils.isBlank(platform) || rule.getString("groupId") == null || !(rule.get("disabled") instanceof JSONArray ids)) {
-                        throw new IllegalArgumentException("命令禁用配置文件格式错误, 禁用规则缺少有效的 platform/groupId/disabled, 请检查后再尝试启动: " + entry);
+                        throw new IllegalArgumentException("命令禁用配置文件格式错误，禁用规则缺少有效的 platform/groupId/disabled，请检查后再尝试启动：" + entry);
                     }
 
                     Set<String> commands = new LinkedHashSet<>();
                     for (Object id : ids) {
                         if (!(id instanceof String value) || StringUtils.isBlank(value)) {
-                            throw new IllegalArgumentException("命令禁用配置文件格式错误, 配置的命令 ID 无效, 请检查后再尝试启动: " + entry);
+                            throw new IllegalArgumentException("命令禁用配置文件格式错误，配置的命令 ID 无效，请检查后再尝试启动：" + entry);
                         }
                         commands.add(value);
                     }
 
                     GroupKey key = new GroupKey(platform, rule.getString("groupId"));
                     if (loaded.putIfAbsent(key, Set.copyOf(commands)) != null) {
-                        throw new IllegalArgumentException("命令禁用配置文件格式错误, 配置中存在重复的群, 请检查后再尝试启动: " + entry);
+                        throw new IllegalArgumentException("命令禁用配置文件格式错误，配置中存在重复的群，请检查后再尝试启动：" + entry);
                     }
                 }
             }
             groups = Map.copyOf(loaded);
         } catch (NoSuchFileException e) {
             groups = Map.of();
-            log.info("命令禁用配置文件不存在，使用空配置: {}", path);
+            log.info("命令禁用配置文件不存在，使用空配置：{}", path);
         } catch (Exception e) {
-            throw new IllegalStateException("读取命令禁用配置失败: " + path + ", 请检查后再尝试启动", e);
+            throw new IllegalStateException("读取命令禁用配置失败：" + path + "，请检查后再尝试启动", e);
         }
 
         log.info("命令禁用配置加载完成");

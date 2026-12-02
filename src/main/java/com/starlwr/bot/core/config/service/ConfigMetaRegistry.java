@@ -172,7 +172,7 @@ public class ConfigMetaRegistry {
                         }
                         JarEntry pluginInfoEntry = jar.getJarEntry("plugin.json");
                         if (pluginInfoEntry == null) {
-                            addDiagnostic("error", List.of(), path.getFileName().toString(), "插件缺少 plugin.json, 已跳过加载配置元数据", false);
+                            addDiagnostic("error", List.of(), path.getFileName().toString(), "插件缺少 plugin.json，已跳过加载配置元数据", false);
                             continue;
                         }
 
@@ -180,18 +180,18 @@ public class ConfigMetaRegistry {
                         JSONObject pluginInfo = readJson(jar.getInputStream(pluginInfoEntry), pluginInfoEntry.getName());
                         if (pluginInfo == null || !(pluginInfo.get("groupId") instanceof String groupId) || StringUtils.isBlank(groupId)
                                 || !(pluginInfo.get("artifactId") instanceof String artifactId) || StringUtils.isBlank(artifactId)) {
-                            addDiagnostic("error", List.of(), path.getFileName().toString(), "插件标识不完整, 已跳过加载配置元数据", false);
+                            addDiagnostic("error", List.of(), path.getFileName().toString(), "插件标识不完整，已跳过加载配置元数据", false);
                             continue;
                         }
                         String id = groupId + ":" + artifactId;
                         if (pluginMetaById.containsKey(id)) {
-                            addDiagnostic("error", List.of(), path.getFileName().toString(), "插件标识与其他插件重复, 已跳过加载配置元数据", false);
+                            addDiagnostic("error", List.of(), path.getFileName().toString(), "插件标识与其他插件重复，已跳过加载配置元数据", false);
                             continue;
                         }
 
                         // 校验配置元数据并记录所属插件
                         String pluginName = getString(pluginInfo, "name", id);
-                        source = pluginName + " (" + source + ")";
+                        source = pluginName + "（" + source + "）";
                         JSONObject moduleMeta = readJson(jar.getInputStream(entry), entry.getName());
                         validateMeta(moduleMeta);
                         moduleMeta.put("id", id);
@@ -199,16 +199,16 @@ public class ConfigMetaRegistry {
                         moduleMeta.put("sourceFile", path.getFileName().toString());
                         pluginMetaById.put(id, moduleMeta);
                     } catch (IllegalArgumentException e) {
-                        addDiagnostic("error", List.of(), source, "已跳过加载配置元数据: " + e.getMessage(), true);
+                        addDiagnostic("error", List.of(), source, "已跳过加载配置元数据：" + e.getMessage(), true);
                     } catch (IOException e) {
-                        addDiagnostic("error", List.of(), source, "无法读取插件 JAR 中的配置元数据, 已跳过加载", true);
+                        addDiagnostic("error", List.of(), source, "无法读取插件 JAR 中的配置元数据，已跳过加载", true);
                     } catch (RuntimeException e) {
                         log.warn("加载插件 {} 的配置元数据时发生异常", source, e);
-                        addDiagnostic("error", List.of(), source, "加载配置元数据时发生异常, 请查看 StarBot 控制台", true);
+                        addDiagnostic("error", List.of(), source, "加载配置元数据时发生异常，请查看 StarBot 控制台", true);
                     }
                 }
             } catch (IOException | UncheckedIOException | SecurityException e) {
-                addDiagnostic("warning", List.of(), plugins.toString(), "插件目录无法读取, 已跳过加载配置元数据", false);
+                addDiagnostic("warning", List.of(), plugins.toString(), "插件目录无法读取，已跳过加载配置元数据", false);
             }
         }
 
@@ -278,7 +278,7 @@ public class ConfigMetaRegistry {
             List<JSONObject> fields = entry.getValue().stream().map(Declaration::getField).toList();
             boolean typeConflict = fields.stream().anyMatch(field -> field.getBooleanValue("typeConflict"));
             if (fields.size() > 1 && !participants.containsKey(path)) {
-                addDeclarationDiagnostic("业务配置路径重复声明", "这些配置项使用了同一个配置路径. 请由一个模块负责声明, 或为不同配置项使用各自的路径",
+                addDeclarationDiagnostic("业务配置路径重复声明", "这些配置项使用了同一个配置路径。请由一个模块负责声明，或为不同配置项使用各自的路径",
                         entry.getValue().stream().map(ConfigMetaRegistry::diagnosticSource).toList(), true);
             } else if (!typeConflict) {
                 checkConstraints(entry.getValue());
@@ -394,7 +394,7 @@ public class ConfigMetaRegistry {
      * @param name DTO 完整类名
      */
     public void configurationError(String name) {
-        addDiagnostic("warning", List.of(), name, "配置 DTO 暂时无法加载, 页面仍可编辑配置", false);
+        addDiagnostic("warning", List.of(), name, "配置 DTO 暂时无法加载，页面仍可编辑配置", false);
     }
 
     /**
@@ -559,13 +559,13 @@ public class ConfigMetaRegistry {
             }
             configurationClassConflicts.add(prefix);
             List<JSONObject> sources = modules.stream().map(module -> JSONObject.of(
-                    "source", module.getString("title") + " (" + module.getString("id") + ")",
+                    "source", module.getString("title") + "（" + module.getString("id") + "）",
                     "path", module.getJSONArray("basePath"),
                     "detail", "配置类 " + module.getString("configurationClass"))).toList();
             addDeclarationDiagnostic("同一配置前缀声明了不同配置类",
-                    "同一个配置前缀只能使用一个配置类. 请将下列模块的配置类统一, 或为不同配置类使用各自的配置前缀",
+                    "同一个配置前缀只能使用一个配置类。请将下列模块的配置类统一，或为不同配置类使用各自的配置前缀",
                     sources, true);
-            log.warn("配置前缀 {} 声明了不同配置类: {}", prefix,
+            log.warn("配置前缀 {} 声明了不同配置类：{}", prefix,
                     sources.stream().map(source -> source.getString("source") + " - " + source.getString("detail")).toList());
         });
     }
@@ -585,9 +585,9 @@ public class ConfigMetaRegistry {
             coreMeta.put("id", "core");
             return coreMeta;
         } catch (IOException e) {
-            throw new IOException("无法读取 Core 内置配置元数据 " + name + ", 请检查 Core 安装包", e);
+            throw new IOException("无法读取 Core 内置配置元数据 " + name + "，请检查 Core 安装包", e);
         } catch (IllegalArgumentException e) {
-            throw new IOException("Core 内置配置元数据 " + name + " 无效, 请检查 Core 安装包: " + e.getMessage(), e);
+            throw new IOException("Core 内置配置元数据 " + name + " 无效，请检查 Core 安装包：" + e.getMessage(), e);
         }
     }
 
@@ -683,9 +683,9 @@ public class ConfigMetaRegistry {
                 related.add(JSONObject.of("source", source.source, "path", source.path));
             }
             diagnostics.add(JSONObject.of("severity", "error", "path", first.path, "source", first.source, "blocking", true,
-                    "message", "不同配置路径映射到相同 Spring 属性: " + key, "springKey", key, "sources", related));
-            log.warn("Spring 属性 {} 对应多个配置路径, 已跳过该属性的业务映射: {}", key,
-                    sources.stream().map(source -> source.source + " (" + StringUtils.join(source.path, '.') + ")").toList());
+                    "message", "不同配置路径映射到相同 Spring 属性：" + key, "springKey", key, "sources", related));
+            log.warn("Spring 属性 {} 对应多个配置路径，已跳过该属性的业务映射：{}", key,
+                    sources.stream().map(source -> source.source + "（" + StringUtils.join(source.path, '.') + "）").toList());
         }
         return conflicts;
     }
@@ -800,7 +800,7 @@ public class ConfigMetaRegistry {
             String id = group.getString("id");
             Integer previous = groupIndexes.putIfAbsent(id, index);
             if (previous != null) {
-                throw new IllegalArgumentException("第 %d 组「%s」和第 %d 组「%s」使用了相同的分组 ID「%s」. 请为两个分组设置不同的 ID"
+                throw new IllegalArgumentException("第 %d 组「%s」和第 %d 组「%s」使用了相同的分组 ID「%s」。请为两个分组设置不同的 ID"
                         .formatted(previous + 1, groups.getJSONObject(previous).getString("title"), index + 1, group.getString("title"), id));
             }
             require(!group.containsKey("restartRequired") || group.get("restartRequired") instanceof Boolean, "restartRequired 必须是布尔值");
@@ -880,7 +880,7 @@ public class ConfigMetaRegistry {
                     Declaration parentField = existingParent ? entry.getValue() : declaration;
                     Declaration childField = existingParent ? declaration : entry.getValue();
                     addDeclarationDiagnostic("配置路径的父项与子项冲突",
-                            "第一个配置项已经声明了整个值, 第二个配置项又在它下面声明了子项. 请将子项移到其他路径, 或把父项声明为包含该子项的对象",
+                            "第一个配置项已经声明了整个值，第二个配置项又在它下面声明了子项。请将子项移到其他路径，或把父项声明为包含该子项的对象",
                             List.of(diagnosticSource(parentField), diagnosticSource(childField)), true);
                 }
             }
@@ -1001,7 +1001,7 @@ public class ConfigMetaRegistry {
             }
             if (CollectionUtils.isNotEmpty(limits)) {
                 JSONObject source = diagnosticSource(declaration);
-                source.put("detail", String.join(", ", limits));
+                source.put("detail", String.join("，", limits));
                 sources.add(source);
             }
         }
@@ -1009,7 +1009,7 @@ public class ConfigMetaRegistry {
         // 取值范围没有交集时，根据字段是否必填记录错误或警告
         if (allowed != null && CollectionUtils.isEmpty(allowed) || minimum != null && maximum != null && ConfigRules.compare(minimum, ">", maximum)) {
             addDeclarationDiagnostic("配置项的取值要求互不兼容",
-                    "没有一个值能同时满足下面列出的要求. " + (required ? "该配置项为必填, 请联系对应插件作者调整取值要求" : "该配置项可以留空"),
+                    "没有一个值能同时满足下面列出的要求。" + (required ? "该配置项为必填，请联系对应插件作者调整取值要求" : "该配置项可以留空"),
                     sources, required);
         }
     }
@@ -1125,7 +1125,7 @@ public class ConfigMetaRegistry {
                     continue;
                 }
                 if (Set.of("visibleWhen", "validateWhen", "requiredWhen", "when").contains(key) && item instanceof String name) {
-                    require(conditions.containsKey(name), "命名条件不存在: " + name);
+                    require(conditions.containsKey(name), "命名条件不存在：" + name);
                     object.put(key, JSON.parseObject(conditions.getJSONObject(name).toJSONString()));
                 } else {
                     expandConditions(item, conditions, depth + 1);

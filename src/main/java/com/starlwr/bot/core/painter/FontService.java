@@ -63,7 +63,7 @@ public class FontService {
         }
 
         // 根据候选顺序加载可用字体
-        log.info("已指定使用字体列表: {}, 可使用配置项 starbot.core.paint.fonts 自定义字体列表", fontDefinitions);
+        log.info("已指定使用字体列表：{}，可使用配置项 starbot.core.paint.fonts 自定义字体列表", fontDefinitions);
         for (String fontDefinition : fontDefinitions) {
             parseFont(fontDefinition).ifPresent(fonts::add);
         }
@@ -85,7 +85,7 @@ public class FontService {
                     return Optional.of(Font.createFont(Font.TRUETYPE_FONT, fontStream).deriveFont(Font.PLAIN, DEFAULT_FONT_SIZE));
                 }
             } else {
-                log.warn("{} 不在系统字体库中, 且不是一个有效的字体文件", font);
+                log.warn("{} 不在系统字体库中，且不是一个有效的字体文件", font);
             }
         } catch (Exception e) {
             log.error("加载 {} 字体失败", font, e);

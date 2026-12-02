@@ -68,7 +68,7 @@ public class StarBotCoreThreadPoolConfig {
             if (executor.isShutdown()) {
                 return;
             }
-            log.warn("网络请求线程池资源已耗尽, 请考虑增加线程池大小!");
+            log.warn("网络请求线程池资源已耗尽，请考虑增加线程池大小");
             r.run();
         }
     }

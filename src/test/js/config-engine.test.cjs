@@ -239,7 +239,7 @@ test('元数据中的已有配置即使未落盘，也不能重复新增', () =>
         assert.match(engine.customConfigConflict({}, path, claims, fieldMetaAt), /表单入口/);
     }
     assert.equal(engine.customConfigConflict({}, ['advanced', 'server.port.a'], claims, fieldMetaAt),
-        '"server.port" 只能设置一个值, 不能添加子配置');
+        '“server.port”只能设置一个值，不能添加子配置');
     assert.equal(engine.customConfigConflict({}, ['advanced', 'server.port-extra'], claims, fieldMetaAt), '');
     assert.equal(engine.customConfigConflict({}, ['starbot', 'core', 'commander'], claims, fieldMetaAt), '');
     assert.equal(engine.customConfigConflict({}, ['advanced', 'example.enabled'], claims, fieldMetaAt), '');

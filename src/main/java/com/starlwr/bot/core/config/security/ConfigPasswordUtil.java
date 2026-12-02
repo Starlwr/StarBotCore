@@ -145,7 +145,7 @@ public final class ConfigPasswordUtil {
      */
     private static String[] parse(String encoded) {
         if (!isEncoded(encoded)) {
-            throw new SecurityException("配置中心访问密码哈希格式无效, 请重新设置密码");
+            throw new SecurityException("配置中心访问密码哈希格式无效，请重新设置密码");
         }
         return encoded.split("\\$", -1);
     }

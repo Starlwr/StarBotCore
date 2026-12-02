@@ -202,9 +202,9 @@ public class ConfigWebEndpoint implements DisposableBean {
         if (address.contains(":") && !address.startsWith("[")) {
             address = "[" + address + "]";
         }
-        log.info("配置中心: http://{}:{}/config", address, port);
+        log.info("配置中心：http://{}:{}/config", address, port);
         if (randomPassword == null && StringUtils.isNotEmpty(passwordHash) && ConfigPasswordUtil.isWeak(passwordHash)) {
-            log.warn("配置中心访问密码强度较低, 建议使用更复杂的密码");
+            log.warn("配置中心访问密码强度较低，建议使用更复杂的密码");
         }
         printRandomPassword();
     }
@@ -312,9 +312,9 @@ public class ConfigWebEndpoint implements DisposableBean {
         } catch (SecurityException e) {
             return createJsonResponse(422, JSONObject.of("message", e.getMessage()));
         } catch (IOException e) {
-            return createJsonResponse(500, JSONObject.of("message", "无法读写配置文件, 请检查文件权限"));
+            return createJsonResponse(500, JSONObject.of("message", "无法读写配置文件，请检查文件权限"));
         } catch (RuntimeException e) {
-            return createJsonResponse(500, JSONObject.of("message", "配置操作失败, 请检查配置内容"));
+            return createJsonResponse(500, JSONObject.of("message", "配置操作失败，请检查配置内容"));
         }
     }
 
@@ -323,7 +323,7 @@ public class ConfigWebEndpoint implements DisposableBean {
      */
     private void printRandomPassword() {
         if (randomPassword != null) {
-            System.out.println("配置中心访问密码: " + randomPassword);
+            System.out.println("配置中心访问密码：" + randomPassword);
         }
     }
 
@@ -365,7 +365,7 @@ public class ConfigWebEndpoint implements DisposableBean {
         byte[] cached = verifiedPassword;
         if (cached == null || !MessageDigest.isEqual(cached, digest)) {
             if (!passwordChecks.tryAcquire()) {
-                throw new ConfigException(429, "正在校验访问密码, 请稍后重试");
+                throw new ConfigException(429, "正在校验访问密码，请稍后重试");
             }
             try {
                 if (!ConfigPasswordUtil.matches(supplied, passwordHash)) {

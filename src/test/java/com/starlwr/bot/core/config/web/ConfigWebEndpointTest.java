@@ -93,8 +93,8 @@ class ConfigWebEndpointTest {
             endpoint.printAccessInfo("0.0.0.0", 7827);
             assertThat(endpoint.handle("GET", "/config/", null, null, "localhost", () -> new ByteArrayInputStream(new byte[0])).getStatus()).isEqualTo(200);
             assertThat(accessLogs.list).extracting(ILoggingEvent::getLevel, ILoggingEvent::getFormattedMessage)
-                    .containsExactly(tuple(Level.INFO, "配置中心: http://127.0.0.1:7827/config"),
-                            tuple(Level.WARN, "配置中心访问密码强度较低, 建议使用更复杂的密码"));
+                    .containsExactly(tuple(Level.INFO, "配置中心：http://127.0.0.1:7827/config"),
+                            tuple(Level.WARN, "配置中心访问密码强度较低，建议使用更复杂的密码"));
             assertThat(output.getOut()).doesNotContain(token, "配置中心访问密码:");
         } finally {
             endpoint.destroy();
@@ -120,8 +120,8 @@ class ConfigWebEndpointTest {
 
             context.publishEvent(new ApplicationReadyEvent(new SpringApplication(), new String[0], context, Duration.ZERO));
             assertThat(accessLogs.list).extracting(ILoggingEvent::getLevel, ILoggingEvent::getFormattedMessage)
-                    .containsExactly(tuple(Level.INFO, "配置中心: http://127.0.0.1:39827/config"));
-            assertThat(output.getOut()).contains("配置中心访问密码: " + token);
+                    .containsExactly(tuple(Level.INFO, "配置中心：http://127.0.0.1:39827/config"));
+            assertThat(output.getOut()).contains("配置中心访问密码：" + token);
         } finally {
             config.destroy();
         }
@@ -142,7 +142,7 @@ class ConfigWebEndpointTest {
             endpoint.handle("GET", "/config/api/bootstrap", "Bearer " + token, null, "localhost", () -> new ByteArrayInputStream(new byte[0]));
             assertThat(output).doesNotContain(token);
             assertThat(endpoint.handle("GET", "/config/", null, null, "localhost", () -> new ByteArrayInputStream(new byte[0])).getStatus()).isEqualTo(200);
-            assertThat(output).contains("配置中心访问密码: " + token);
+            assertThat(output).contains("配置中心访问密码：" + token);
         } finally {
             config.destroy();
         }
@@ -246,13 +246,13 @@ class ConfigWebEndpointTest {
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         String token = "GeneratedOnlyInConsole";
         ConfigWebEndpoint endpoint = createEndpoint(config, token, true, false,
-                "访问密码已重置, 请使用 StarBot 控制台中的随机密码登录");
+                "访问密码已重置，请使用 StarBot 控制台中的随机密码登录");
         try {
             endpoint.printAccessInfo("2001:db8::1", 7827);
             String startupOutput = output.getOut();
             assertThat(accessLogs.list).extracting(ILoggingEvent::getFormattedMessage)
-                    .containsExactly("配置中心: http://[2001:db8::1]:7827/config");
-            assertThat(startupOutput).contains("配置中心访问密码: " + token);
+                    .containsExactly("配置中心：http://[2001:db8::1]:7827/config");
+            assertThat(startupOutput).contains("配置中心访问密码：" + token);
             ConfigWebEndpoint.Response result = endpoint.handle("GET", "/config/", null, null, "localhost", () -> { throw new AssertionError(); });
             String html = new String(result.getBody(), StandardCharsets.UTF_8);
             assertThat(html).contains("访问密码已重置", "id=\"starbot-password-notice\"")
@@ -269,7 +269,7 @@ class ConfigWebEndpointTest {
      */
     @Test
     void showsPasswordNoticeOnlyForRandomCredentials() throws Exception {
-        for (String notice : List.of("", "当前使用随机访问密码, 请查看 StarBot 控制台中的登录密码")) {
+        for (String notice : List.of("", "当前使用随机访问密码，请查看 StarBot 控制台中的登录密码")) {
             ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
             ConfigWebEndpoint endpoint = createEndpoint(config, "OnlyInConsole", !notice.isEmpty(), false, notice);
             try {

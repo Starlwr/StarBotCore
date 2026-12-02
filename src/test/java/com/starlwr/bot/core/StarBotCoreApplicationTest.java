@@ -281,7 +281,7 @@ class StarBotCoreApplicationTest {
             jar.closeEntry();
         }
         assertThat(runFailedStartup(true)).anyMatch(line -> line.contains("监听端口存在配置冲突"))
-                .noneMatch(line -> line.contains("配置中心: http"));
+                .noneMatch(line -> line.contains("配置中心：http"));
     }
 
     /**
@@ -292,7 +292,7 @@ class StarBotCoreApplicationTest {
         try (ServerSocket occupied = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             List<String> lines = runFailedStartup(true, "--server.address=127.0.0.1", "--server.port=" + occupied.getLocalPort());
             assertThat(lines).anyMatch(line -> line.contains("无法绑定配置中心监听地址"))
-                    .noneMatch(line -> line.contains("配置中心: http"));
+                    .noneMatch(line -> line.contains("配置中心：http"));
         }
     }
 
@@ -320,7 +320,7 @@ class StarBotCoreApplicationTest {
                 // 从控制台获取恢复入口和本次启动的随机密码
                 List<String> startupMessages = new ArrayList<>();
                 String address = awaitEditorAddress(output, startupMessages);
-                String password = awaitStartupValue(output, startupMessages, Pattern.compile("配置中心访问密码: ([A-Za-z0-9]{32})"));
+                String password = awaitStartupValue(output, startupMessages, Pattern.compile("配置中心访问密码：([A-Za-z0-9]{32})"));
                 assertThat(startupMessages).anyMatch(line -> line.contains("WARN") && line.contains("配置文件格式错误")
                                 && line.contains(message) && line.contains("已切换至独立配置中心"))
                         .noneMatch(line -> line.contains("DoNotLogThisPassword") || line.contains("Started StarBotCoreApplication")
@@ -420,7 +420,7 @@ class StarBotCoreApplicationTest {
                 {"starbot":{"core":{"config-center":{"enabled":false},"network":{"connect-timeout":601}}}}
                 """);
         assertThat(runFailedStartup(false)).anyMatch(line -> line.contains("配置项校验错误") && line.contains("配置中心已关闭"))
-                .noneMatch(line -> line.contains("配置中心: http"));
+                .noneMatch(line -> line.contains("配置中心：http"));
     }
 
     /**
@@ -497,7 +497,7 @@ class StarBotCoreApplicationTest {
      * @return 配置中心访问地址
      */
     private String awaitEditorAddress(BufferedReader output, List<String> messages) throws Exception {
-        return awaitStartupValue(output, messages, Pattern.compile("配置中心: (http://127\\.0\\.0\\.1:\\d+/config)"));
+        return awaitStartupValue(output, messages, Pattern.compile("配置中心：(http://127\\.0\\.0\\.1:\\d+/config)"));
     }
 
     /**

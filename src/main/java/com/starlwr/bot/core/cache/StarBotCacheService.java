@@ -57,14 +57,14 @@ public class StarBotCacheService {
             }
 
             if (factoriesByType.putIfAbsent(type, candidate) != null) {
-                throw new IllegalArgumentException("重复的缓存类型: " + type);
+                throw new IllegalArgumentException("重复的缓存类型：" + type);
             }
         }
 
         String type = properties.getCache().getType();
         factory = factoriesByType.get(type);
         if (factory == null) {
-            throw new IllegalStateException("无法加载缓存 " + type + ", 可用缓存类型: " + factoriesByType.keySet());
+            throw new IllegalStateException("无法加载缓存 " + type + "，可用缓存类型：" + factoriesByType.keySet());
         }
     }
 
@@ -77,7 +77,7 @@ public class StarBotCacheService {
     public <K, V> StarBotCache<K, V> getCache(@NonNull StarBotCacheDefinition<K, V> definition) {
         RegisteredCache registered = caches.computeIfAbsent(definition.getName(), name -> new RegisteredCache(definition, Objects.requireNonNull(factory.create(definition))));
         if (!registered.definition.equals(definition)) {
-            throw new IllegalArgumentException("缓存定义冲突: " + definition.getName());
+            throw new IllegalArgumentException("缓存定义冲突：" + definition.getName());
         }
         return (StarBotCache<K, V>) registered.cache;
     }

@@ -246,12 +246,12 @@ public class ChartPainter {
      */
     private static Optional<BufferedImage> renderLineChart(@NonNull List<LinePoint> samples, boolean cumulative, int bucketCount, int width, @NonNull Font font, Color lineColor, Color fillPositiveColor, Color fillNegativeColor, Long startTime, Long endTime) {
         if (CollectionUtils.isEmpty(samples)) {
-            log.warn("绘制曲线图失败, 数据点列表不能为空");
+            log.warn("绘制曲线图失败，数据点列表不能为空");
             return Optional.empty();
         }
 
         if (width <= 0) {
-            log.warn("绘制曲线图失败, 图表宽度必须大于 0");
+            log.warn("绘制曲线图失败，图表宽度必须大于 0");
             return Optional.empty();
         }
 
@@ -266,7 +266,7 @@ public class ChartPainter {
         }
 
         if (end - start < 60_000L) {
-            log.warn("绘制曲线图失败, 持续时间不得少于 1 分钟, 当前持续时间: {} 毫秒", end - start);
+            log.warn("绘制曲线图失败，持续时间不得少于 1 分钟，当前持续时间：{} 毫秒", end - start);
             return Optional.empty();
         }
 
@@ -502,12 +502,12 @@ public class ChartPainter {
      */
     public static Optional<BufferedImage> renderRankingChart(@NonNull List<RankingItem> items, int width, @NonNull Font font, Color barStartColor, Color barEndColor, Color negativeStartColor, Color negativeEndColor) {
         if (CollectionUtils.isEmpty(items)) {
-            log.warn("绘制排名图失败, 数据列表不能为空");
+            log.warn("绘制排名图失败，数据列表不能为空");
             return Optional.empty();
         }
 
         if (width <= 0) {
-            log.warn("绘制排名图失败, 图表宽度必须大于 0");
+            log.warn("绘制排名图失败，图表宽度必须大于 0");
             return Optional.empty();
         }
 
@@ -682,12 +682,12 @@ public class ChartPainter {
      */
     public static Optional<BufferedImage> renderDistributionChart(@NonNull List<DistributionSlice> slices, int width, @NonNull Font font) {
         if (CollectionUtils.isEmpty(slices)) {
-            log.warn("绘制分布图失败, 数据列表不能为空");
+            log.warn("绘制分布图失败，数据列表不能为空");
             return Optional.empty();
         }
 
         if (width <= 0) {
-            log.warn("绘制分布图失败, 图表宽度必须大于 0");
+            log.warn("绘制分布图失败，图表宽度必须大于 0");
             return Optional.empty();
         }
 
@@ -697,7 +697,7 @@ public class ChartPainter {
         }
 
         if (total <= 0) {
-            log.warn("绘制分布图失败, 数值总和必须大于 0");
+            log.warn("绘制分布图失败，数值总和必须大于 0");
             return Optional.empty();
         }
 

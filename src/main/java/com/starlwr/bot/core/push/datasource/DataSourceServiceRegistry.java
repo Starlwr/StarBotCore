@@ -21,7 +21,7 @@ public class DataSourceServiceRegistry {
         for (DataSourceService service : services) {
             String platform = service.getPlatform();
             if (StringUtils.isBlank(platform)) {
-                throw new IllegalArgumentException("数据源服务的直播平台名称不能为空: " + service.getClass().getName());
+                throw new IllegalArgumentException("数据源服务的直播平台名称不能为空：" + service.getClass().getName());
             }
 
             if (serviceMap.putIfAbsent(platform, service) != null) {

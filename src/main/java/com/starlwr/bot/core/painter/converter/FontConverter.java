@@ -39,7 +39,7 @@ public class FontConverter implements Converter<String, Font> {
         }
 
         return parseFont(source.strip())
-                .orElseThrow(() -> new IllegalArgumentException("无法解析配置文件中的字体: " + source));
+                .orElseThrow(() -> new IllegalArgumentException("无法解析配置文件中的字体：" + source));
     }
 
     /**
@@ -54,7 +54,7 @@ public class FontConverter implements Converter<String, Font> {
             } else if (font.toLowerCase().endsWith(".ttf")) {
                 return Optional.of(Font.createFont(Font.TRUETYPE_FONT, Paths.get(font).toFile()).deriveFont(Font.PLAIN, DEFAULT_FONT_SIZE));
             } else {
-                log.warn("{} 不在系统字体库中, 且不是一个有效的字体文件", font);
+                log.warn("{} 不在系统字体库中，且不是一个有效的字体文件", font);
             }
         } catch (Exception e) {
             log.error("加载 {} 字体失败", font, e);

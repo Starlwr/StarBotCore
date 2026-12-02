@@ -70,9 +70,9 @@ public class StarBotMailService {
             message.setText(content);
 
             mailSender.send(message);
-            log.info("纯文本邮件发送成功, 主题: {}", subject);
+            log.info("纯文本邮件发送成功，主题：{}", subject);
         } catch (Exception e) {
-            log.error("纯文本邮件发送失败, 主题: {}, 内容: {}", subject, content, e);
+            log.error("纯文本邮件发送失败，主题：{}，内容：{}", subject, content, e);
         }
     }
 
@@ -108,9 +108,9 @@ public class StarBotMailService {
             helper.setText(content, true);
 
             mailSender.send(message);
-            log.info("富文本邮件发送成功, 主题: {}", subject);
+            log.info("富文本邮件发送成功，主题：{}", subject);
         } catch (Exception e) {
-            log.error("富文本邮件发送失败, 主题: {}, 内容: {}", subject, content, e);
+            log.error("富文本邮件发送失败，主题：{}，内容：{}", subject, content, e);
         }
     }
 
@@ -127,13 +127,13 @@ public class StarBotMailService {
         }
 
         if (StringUtils.isBlank(receiver)) {
-            log.warn("未配置默认邮件接收地址, 无法发送邮件, 主题: {}, 内容: {}", subject, content);
+            log.warn("未配置默认邮件接收地址，无法发送邮件，主题：{}，内容：{}", subject, content);
             return null;
         }
 
         JavaMailSender sender = mailSenderProvider.getIfUnique();
         if (sender == null) {
-            log.warn("未配置邮件发送服务, 无法向 {} 发送邮件, 主题: {}, 内容: {}", receiver, subject, content);
+            log.warn("未配置邮件发送服务，无法向 {} 发送邮件，主题：{}，内容：{}", receiver, subject, content);
         }
         return sender;
     }

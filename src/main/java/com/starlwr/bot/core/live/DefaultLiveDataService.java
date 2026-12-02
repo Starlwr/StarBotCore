@@ -88,7 +88,7 @@ public class DefaultLiveDataService implements LiveDataService {
                 }
 
                 if (loadedCache == null) {
-                    throw new IllegalArgumentException("直播数据文件格式异常: " + path + ", 请检查后再尝试启动");
+                    throw new IllegalArgumentException("直播数据文件格式异常：" + path + "，请检查后再尝试启动");
                 }
 
                 cache = loadedCache;
@@ -96,7 +96,7 @@ public class DefaultLiveDataService implements LiveDataService {
                 cache = new JSONObject();
                 log.info("直播数据文件 {} 不存在，建立新文件", path);
             } catch (Exception e) {
-                throw new IllegalStateException("读取直播数据失败: " + path + ", 为避免数据丢失, 请检查后再尝试启动", e);
+                throw new IllegalStateException("读取直播数据失败：" + path + "，为避免数据丢失，请检查后再尝试启动", e);
             }
         });
 
@@ -355,7 +355,7 @@ public class DefaultLiveDataService implements LiveDataService {
         writeCache(() -> {
             JSONObject parent = locateParent(keys, true);
             if (parent == null) {
-                throw new IllegalStateException("无法定位自定义键路径: " + String.join(".", keys));
+                throw new IllegalStateException("无法定位自定义键路径：" + String.join(".", keys));
             }
             parent.put(keys[keys.length - 1], detachedValue);
         });

@@ -137,9 +137,9 @@ class DefaultLiveDataServiceTest {
             assertNotNull(JSONObject.parseObject(Files.readString(dataPath)));
 
             long elapsedMillis = (System.nanoTime() - startTime) / 1_000_000;
-            System.out.println("并发读写保存测试完成, 事件数量: " + expectedEventCount
-                    + ", 快照数量: " + SAVER_COUNT * SAVES_PER_THREAD
-                    + ", 耗时: " + elapsedMillis + " 毫秒");
+            System.out.println("并发读写保存测试完成，事件数量：" + expectedEventCount
+                    + "，快照数量：" + SAVER_COUNT * SAVES_PER_THREAD
+                    + "，耗时：" + elapsedMillis + " 毫秒");
         } finally {
             service.onContextClosedEvent();
             executor.shutdownNow();
@@ -179,7 +179,7 @@ class DefaultLiveDataServiceTest {
         assertFalse(storedEvent.containsKey("mutatedFromAllEvents"));
         assertFalse(storedEvent.containsKey("mutatedFromUserEvents"));
 
-        System.out.println("事件查询隔离测试完成, 查询结果修改未影响持久化事件");
+        System.out.println("事件查询隔离测试完成，查询结果修改未影响持久化事件");
     }
 
     /**
@@ -215,7 +215,7 @@ class DefaultLiveDataServiceTest {
         service.setCustomObject(42, "Integer");
         assertEquals(42, service.getCustomObject(Integer.class, "Integer").orElseThrow());
 
-        System.out.println("自定义对象隔离测试完成, 嵌套对象和标量读取结果均符合预期");
+        System.out.println("自定义对象隔离测试完成，嵌套对象和标量读取结果均符合预期");
         service.onContextClosedEvent();
     }
 
@@ -260,7 +260,7 @@ class DefaultLiveDataServiceTest {
 
             JSONObject stored = JSONObject.parseObject(Files.readString(dataPath));
             assertEquals("final", stored.getString("State"));
-            System.out.println("关闭保存顺序测试完成, 调度器已关闭且最终状态未被旧快照覆盖");
+            System.out.println("关闭保存顺序测试完成，调度器已关闭且最终状态未被旧快照覆盖");
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));

@@ -52,9 +52,9 @@ public class JsonDataSource extends AbstractDataSource {
 
     /**
      * 加载数据源，读取完毕后需调用 add 方法将推送用户添加至数据源中
-     * PushUser 仅须填充 uid, platform, enabled, targets 字段
-     * PushTarget 仅须填充 user, platform, type, num, enabled, messages 字段
-     * PushMessage 仅须填充 target, event, handler, params, enabled 字段
+     * PushUser 仅须填充 uid，platform，enabled，targets 字段
+     * PushTarget 仅须填充 user，platform，type，num，enabled，messages 字段
+     * PushMessage 仅须填充 target，event，handler，params，enabled 字段
      */
     @Override
     public void load() {
@@ -75,7 +75,7 @@ public class JsonDataSource extends AbstractDataSource {
                 }
                 add(parse(Files.readString(path)));
             } catch (NoSuchFileException e) {
-                throw new DataSourceException("数据源 JSON 文件不存在, 请检查配置的路径是否正确: " + jsonPath);
+                throw new DataSourceException("数据源 JSON 文件不存在，请检查配置的路径是否正确：" + jsonPath);
             } catch (Exception e) {
                 throw new DataSourceException("读取数据源 JSON 文件异常", e);
             }
@@ -107,7 +107,7 @@ public class JsonDataSource extends AbstractDataSource {
      * @param path 数据源文件路径
      */
     private void reload(Path path) {
-        log.info("检测到数据源 JSON 文件已更新, 开始从 JSON 中重载推送配置");
+        log.info("检测到数据源 JSON 文件已更新，开始从 JSON 中重载推送配置");
         try {
             List<PushUser> users = parse(Files.readString(path));
             Set<PushUser> newUsers = new HashSet<>(users);
@@ -145,7 +145,7 @@ public class JsonDataSource extends AbstractDataSource {
         for (JSONObject userObject : JSON.parseArray(json).toList(JSONObject.class)) {
             for (String field : userRequiredFields) {
                 if (!userObject.containsKey(field)) {
-                    throw new DataSourceException("数据源 JSON 文件格式错误, " + field + " 字段缺失");
+                    throw new DataSourceException("数据源 JSON 文件格式错误，" + field + " 字段缺失");
                 }
             }
 
@@ -163,7 +163,7 @@ public class JsonDataSource extends AbstractDataSource {
                 for (JSONObject targetObject : userObject.getJSONArray("targets").toList(JSONObject.class)) {
                     for (String field : targetRequiredFields) {
                         if (!targetObject.containsKey(field)) {
-                            throw new DataSourceException("数据源 JSON 文件格式错误, 缺失 " + field + " 字段");
+                            throw new DataSourceException("数据源 JSON 文件格式错误，缺失 " + field + " 字段");
                         }
                     }
 
@@ -184,7 +184,7 @@ public class JsonDataSource extends AbstractDataSource {
                         for (JSONObject messageObject : targetObject.getJSONArray("messages").toList(JSONObject.class)) {
                             for (String field : messageRequiredFields) {
                                 if (!messageObject.containsKey(field)) {
-                                    throw new DataSourceException("数据源 JSON 文件格式错误, " + field + " 字段缺失");
+                                    throw new DataSourceException("数据源 JSON 文件格式错误，" + field + " 字段缺失");
                                 }
                             }
 

@@ -165,7 +165,7 @@ public final class CommandContext {
     }
 
     /**
-     * 是否包含对机器人的提及 (@)
+     * 是否包含对机器人的提及（@）
      * @return 是否包含对机器人的提及
      */
     public boolean isMentioned() {

@@ -42,20 +42,20 @@ public class StarBotCommandRegistry {
             try {
                 String id = command.getId();
                 if (StringUtils.isBlank(id)) {
-                    log.error("命令 ID 为空, 跳过注册当前命令: {}", command.getClass().getName());
+                    log.error("命令 ID 为空，跳过注册当前命令：{}", command.getClass().getName());
                     continue;
                 }
                 if (StringUtils.isBlank(command.getName())) {
-                    log.error("命令名称为空, 跳过注册当前命令: {}", command.getClass().getName());
+                    log.error("命令名称为空，跳过注册当前命令：{}", command.getClass().getName());
                     continue;
                 }
                 if (unique.putIfAbsent(id, command) != null) {
-                    log.error("重复的命令 ID: {}，跳过注册当前命令: {}", id, command.getClass().getName());
+                    log.error("重复的命令 ID：{}，跳过注册当前命令：{}", id, command.getClass().getName());
                     continue;
                 }
-                log.info("已注册 {} 命令: {}", command.getName(), command.getId());
+                log.info("已注册 {} 命令：{}", command.getName(), command.getId());
             } catch (Exception e) {
-                log.error("注册命令失败, 跳过注册当前命令: {}", command.getClass().getName(), e);
+                log.error("注册命令失败，跳过注册当前命令：{}", command.getClass().getName(), e);
             }
         }
         commands = List.copyOf(unique.values());

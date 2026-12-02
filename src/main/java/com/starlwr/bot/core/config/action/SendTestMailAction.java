@@ -62,7 +62,7 @@ public class SendTestMailAction implements ConfigActionHandler {
         message.setSubject("StarBot 测试邮件");
         message.setText("这是一封 StarBot 配置中心发送的测试邮件。收到此邮件说明当前页面填写的邮件配置可以正常发送邮件。\n\n本次测试不会保存配置，请在确认后点击“保存配置”。");
         sender.send(message);
-        return "测试邮件已发送, 请查看收件箱";
+        return "测试邮件已发送，请查看收件箱";
     }
 
 }

@@ -70,7 +70,7 @@
             draft = JSON.parse(raw.replace(/^\uFEFF/, ''));
         }
         catch {
-            throw new Error('JSON 格式错误, 请检查引号, 逗号和括号');
+            throw new Error('JSON 格式错误，请检查引号，逗号和括号');
         }
         if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
             throw new Error('配置文件根节点必须是 JSON 对象');
@@ -193,7 +193,7 @@
             conflictGroups.push({id:'meta-errors', title:'配置声明问题', fields:[], conflicts:[], issues:metaIssues});
         }
         if (conflictGroups.length) {
-            meta.unshift({id:'conflicts', title:'配置冲突', description:'插件对部分配置存在不同要求, 请选择适合你的设置', groups:conflictGroups});
+            meta.unshift({id:'conflicts', title:'配置冲突', description:'插件对部分配置存在不同要求，请选择适合你的设置', groups:conflictGroups});
         }
         let data = clone(source.data), baseline = clone(data), section = '', newKey = false;
         const isStoredAccessPassword = (path, value) => typeof value === 'string' && equal(path, source.accessPasswordPath)
@@ -228,7 +228,7 @@
         const pathText = p => p.join('.');
         const restartBadge = (p, n) => pendingAt(n?.mapEntries
             ? (snapshot.pendingPaths || []).filter(path => !prefix(p, path) || !own(n.mapEntries, path[p.length]))
-            : snapshot.pendingPaths, p) ? '<span class="starbot-restart" title="配置已保存, 重启后生效"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6v7" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1.2" fill="#fff"/></svg>待重启生效</span>' : '';
+            : snapshot.pendingPaths, p) ? '<span class="starbot-restart" title="配置已保存，重启后生效"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6v7" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1.2" fill="#fff"/></svg>待重启生效</span>' : '';
         const restartHint = () => '<span class="starbot-restart-required" role="img" aria-label="修改后需重启 StarBot 生效" title="修改后需重启 StarBot 生效">' + icon('restart') + '</span>';
         const pendingIcon = '<span class="starbot-pending-icon" role="img" aria-label="有配置待重启生效" title="有配置待重启生效">' + icon('restart') + '</span>';
         const actual = p => get(data, p);
@@ -245,7 +245,7 @@
             }
             const rename = active === 'custom' && activeCustomRenames().find(link => equal(link.from, p) || equal(link.to, p));
             const values = [actual(p), get(snapshot.activeData || {}, p)];
-            const title = rename ? '撤销改名, 恢复原键并移除新键'
+            const title = rename ? '撤销改名，恢复原键并移除新键'
                 : fieldMetaAt(p).mapEntries ? '恢复此列表中的附加属性'
                 : values.some(Array.isArray) ? '恢复整个列表的内容和顺序'
                 : values.some(value => value && typeof value === 'object') ? '恢复整个配置对象'
@@ -275,7 +275,7 @@
             const parents = [];
             for (const [index, k] of p.slice(0, -1).entries()) {
                 if (own(o, k) && (o[k] === null || typeof o[k] !== 'object')) {
-                    toast('父节点不是对象, 请先修正其类型');
+                    toast('父节点不是对象，请先修正其类型');
                     return;
                 }
                 if (!own(o, k)) {
@@ -462,7 +462,7 @@
                     push('请选择有效的' + label);
                 }
                 if (!n.options && n.optionsFrom?.enforce && dynamicOptionValues(n.optionsFrom, context)?.every(candidate => !equal(candidate, v))) {
-                    push('"' + label + '" 的当前选项已不可用, 请重新选择');
+                    push('“' + label + '”的当前选项已不可用，请重新选择');
                 }
                 if (n.format && !formatCheck(v, n.format)) {
                     push(label + '格式不正确');
@@ -552,7 +552,7 @@
             }
             if (opts) {
                 const selected = opts.find(o => equal(o.value, v));
-                const prompt = v != null && v !== '' && !selected ? '当前值: ' + v : placeholder ? '请选择' + placeholder : '请选择';
+                const prompt = v != null && v !== '' && !selected ? '当前值：' + v : placeholder ? '请选择' + placeholder : '请选择';
                 return '<select class="starbot-select" aria-label="' + esc(n.label || '配置值') + '" data-edit="' + pa(p) + '" data-options="' + esc(JSON.stringify(opts)) + '"><option value="" disabled' + (selected ? '' : ' selected') + '>' + esc(prompt) + '</option>' + opts.map((o, i) => '<option value="' + i + '" ' + (equal(o.value, v) ? 'selected' : '') + '>' + esc(o.label) + '</option>').join('') + '</select>';
             }
             if (n.type === 'duration' || [].concat(n.type).includes('duration')
@@ -575,7 +575,7 @@
             const password = n.ui?.widget === 'password';
             const storedPassword = password && isStoredAccessPassword(p, v);
             const numeric = type === 'integer' || type === 'number';
-            let control = input(storedPassword ? '' : v, p, (storedPassword ? 'placeholder="已设置密码, 输入新密码可修改" ' : hint) + (password ? 'data-secret autocomplete="off" spellcheck="false" ' : '') + (numeric ? 'data-number="' + type + '" inputmode="decimal" ' : '') + 'aria-label="' + esc(n.label || '值') + '"');
+            let control = input(storedPassword ? '' : v, p, (storedPassword ? 'placeholder="已设置密码，输入新密码可修改" ' : hint) + (password ? 'data-secret autocomplete="off" spellcheck="false" ' : '') + (numeric ? 'data-number="' + type + '" inputmode="decimal" ' : '') + 'aria-label="' + esc(n.label || '值') + '"');
             if (password) {
                 control += '<button type="button" class="starbot-secret-button cursor-interaction" data-action="reveal" aria-label="显示' + esc(n.label) + '" aria-pressed="false" title="显示' + esc(n.label) + '">' + icon('eye') + '</button>';
             }
@@ -585,29 +585,29 @@
             return '<div class="starbot-input-wrap">' + control + (n.ui?.unit ? '<span class="starbot-unit">' + esc(n.ui.unit) + '</span>' : '') + '</div>';
         }
         function renderConflictLink(n) {
-            return n.suggestionConflict ? '<p class="starbot-conflict-link">' + (n.typeConflict ? '插件对该项的数据类型要求不同, 请在 ' : '此配置有多个不同建议, 请在 ') + '<button type="button" data-action="open-conflicts" data-path="' + pa(n.configPath) + '">配置冲突</button> 中选择</p>' : '';
+            return n.suggestionConflict ? '<p class="starbot-conflict-link">' + (n.typeConflict ? '插件对该项的数据类型要求不同，请在 ' : '此配置有多个不同建议，请在 ') + '<button type="button" data-action="open-conflicts" data-path="' + pa(n.configPath) + '">配置冲突</button> 中选择</p>' : '';
         }
         function renderDiagnosticSources(sources) {
             return '<ul>' + sources.map(source => {
                 const type = source.type ? [].concat(source.type).map(item => typeLabels[item] || item).join(' / ') : '';
                 const field = source.label ? ' · ' + esc(source.label) : '';
                 return '<li>' + esc(source.source) + field + ' · <code>' + esc(pathText(source.path)) + '</code>'
-                    + (type ? ' (' + esc(type) + ')' : '') + (source.detail ? ' · ' + esc(source.detail) : '') + '</li>';
+                    + (type ? '（' + esc(type) + '）' : '') + (source.detail ? ' · ' + esc(source.detail) : '') + '</li>';
             }).join('') + '</ul>';
         }
         function renderConflicts() {
             const current = currentMeta().groups.find(group => group.id === section) || currentMeta().groups[0];
             const pending = conflictDefinitions.filter(item => actual(item.path) === undefined).length;
-            let content = '<div class="starbot-section-heading"><div><h2>配置冲突</h2><p class="starbot-section-description">插件对部分配置有不同要求. 请选择一个建议方案, 或自行填写, 然后点击顶部 "保存配置"</p></div></div>'
+            let content = '<div class="starbot-section-heading"><div><h2>配置冲突</h2><p class="starbot-section-description">插件对部分配置有不同要求。请选择一个建议方案，或自行填写，然后点击顶部“保存配置”</p></div></div>'
                 + '<div class="starbot-conflict-summary"><span>待选择 <strong data-conflict-pending>' + pending + '</strong> 项</span><span>已选择 <strong data-conflict-chosen>' + (conflictDefinitions.length - pending) + '</strong> 项</span>' + (metaIssues.length ? '<span>声明问题 <strong>' + metaIssues.length + '</strong> 项</span>' : '') + '</div>';
             if (current.issues) {
                 return '<div class="starbot-section-heading"><h2>配置声明问题</h2></div>' + current.issues.map(item => {
                     const title = item.title || (item.springKey ? 'Spring 属性重复映射' : '无法加载配置元数据');
                     const details = item.sources
                         ? '<p>' + esc(item.message) + '</p>' + renderDiagnosticSources(item.sources)
-                        : '<p>' + esc(item.source) + ': ' + esc(item.message) + '</p>';
+                        : '<p>' + esc(item.source) + '：' + esc(item.message) + '</p>';
                     return '<section class="starbot-surface starbot-conflict-problem"><h3>' + esc(title) + '</h3>' + details
-                        + '<p>这项问题需要插件作者调整配置元数据. 其他配置仍可编辑</p></section>';
+                        + '<p>这项问题需要插件作者调整配置元数据。其他配置仍可编辑</p></section>';
                 }).join('');
             }
             content += '<div class="starbot-conflict-group-title"><h3>' + esc(current.title) + '</h3><span>' + current.conflicts.length + ' 项配置</span></div>';
@@ -616,16 +616,16 @@
                 const groups = groupSuggestions(conflict.definitions, conflict.field.type);
                 const value = actual(conflict.path);
                 const custom = customConflicts.has(pid(conflict.path)) || value !== undefined && !groups.some(group => equal(value, group.value));
-                const statusText = {pending:'待选择',draft:'已选择, 尚未保存',saved:'已保存'}[status];
+                const statusText = {pending:'待选择',draft:'已选择，尚未保存',saved:'已保存'}[status];
                 return '<section class="starbot-surface starbot-conflict" data-conflict="' + pa(conflict.path) + '"><div class="starbot-conflict-heading"><div><h3>' + esc(conflict.label) + '</h3><code class="starbot-path">' + esc(conflict.path.join('.')) + '</code></div><span class="starbot-conflict-state" data-state="' + status + '">' + statusText + '</span></div>'
-                    + (conflict.typeConflict ? '<div class="starbot-conflict-type-notice"><strong>插件要求的数据类型不同</strong><ul>' + (conflict.participants || []).map(source => '<li>' + esc(source.source) + ': ' + esc([].concat(source.type).map(type => typeLabels[type] || type).join(' / ')) + '</li>').join('') + '</ul><p>选择时请确认兼容性, 其他插件可能无法使用所选值</p></div>' : '')
+                    + (conflict.typeConflict ? '<div class="starbot-conflict-type-notice"><strong>插件要求的数据类型不同</strong><ul>' + (conflict.participants || []).map(source => '<li>' + esc(source.source) + '：' + esc([].concat(source.type).map(type => typeLabels[type] || type).join(' / ')) + '</li>').join('') + '</ul><p>选择时请确认兼容性，其他插件可能无法使用所选值</p></div>' : '')
                     + '<div class="starbot-conflict-options">' + groups.map(group => {
                         const chosen = value !== undefined && equal(value, group.value);
                         const display = conflict.field.ui?.widget === 'password' ? '••••••' : group.value === true ? '开启' : group.value === false ? '关闭' : group.value === null ? '不设置此属性' : typeof group.value === 'string' ? group.value || '空文本' : JSON.stringify(group.value, null, 2);
                         return '<div class="starbot-conflict-option ' + (chosen ? 'is-selected' : '') + '" data-choice-path="' + pa(conflict.path) + '" data-choice-index="' + group.index + '"><div class="starbot-conflict-option-head"><span>建议方案</span><span class="starbot-conflict-choice-mark">' + (chosen ? '当前选择' : '') + '</span></div><pre class="starbot-conflict-value">' + esc(display) + '</pre><ul class="starbot-conflict-sources">'
                             + group.sources.map(source => '<li><strong>' + esc(source.source) + '</strong><p>' + esc(source.reason || '插件未说明原因') + '</p></li>').join('') + '</ul>'
                             + button(chosen ? '已选择此方案' : '选择此方案', 'use-suggestion', conflict.path, 'data-suggestion-index="' + group.index + '" aria-pressed="' + chosen + '"') + '</div>';
-                    }).join('') + '</div><div class="starbot-conflict-custom-head"><span>' + (groups.length ? '建议都不合适?' : '插件未提供建议值') + '</span>' + button(custom ? '修改自定义值' : '自行填写', 'custom-conflict', conflict.path) + '</div>'
+                    }).join('') + '</div><div class="starbot-conflict-custom-head"><span>' + (groups.length ? '建议都不合适？' : '插件未提供建议值') + '</span>' + button(custom ? '修改自定义值' : '自行填写', 'custom-conflict', conflict.path) + '</div>'
                     + (custom ? '<div class="starbot-conflict-custom">' + renderNode({...conflict.field, suggestionConflict:false, suggestions:[]}, conflict.path) + '</div>' : '') + '</section>';
             }).join('');
         }
@@ -665,7 +665,7 @@
             }
             if (n.conflicted) {
                 const message = n.springBindingConflict ? ' 的 Spring 属性映射重复'
-                    : n.declarationIssue ? ': ' + esc(n.declarationIssue) : ' 的配置元数据存在冲突';
+                    : n.declarationIssue ? '：' + esc(n.declarationIssue) : ' 的配置元数据存在冲突';
                 return '<div class="starbot-field starbot-wide starbot-constraint' + (card ? ' starbot-surface' : '') + '">' + esc(n.label || n.key) + message
                     + (metaIssues.length ? ' <span class="starbot-conflict-link"><button type="button" data-action="open-meta-errors">查看配置声明问题</button></span>' : '') + '</div>';
             }
@@ -697,7 +697,7 @@
             }
             else if (ts.includes('any')) {
                 content = n.ui?.widget === 'password' ? v && typeof v === 'object'
-                    ? '<p class="starbot-muted">已设置复杂配置值, 可在 JSON 原文中编辑</p>' : leaf({...n, type:'string'}, p)
+                    ? '<p class="starbot-muted">已设置复杂配置值，可在 JSON 原文中编辑</p>' : leaf({...n, type:'string'}, p)
                     : tree(v, p, { root: true });
             }
             else if (ts.includes('map')) {
@@ -859,9 +859,9 @@
                 && (get(snapshot.data, p) !== undefined || pendingAt(snapshot.pendingPaths, p)));
             const shared = currentMeta().groups.map(g => '<section class="starbot-surface starbot-contribution"><h3>' + esc(g.title) + '</h3>' + (g.description ? '<p class="starbot-section-description">' + esc(g.description) + '</p>' : '') + fields(g.fields, groupPath(currentMeta(), g)) + renderActions(currentMeta(), g) + '</section>').join('');
             return shared + '<div class="starbot-section-heading"><h2>自定义配置</h2>' + button('+ 新增配置', 'new-key', [])
-                + '</div><div class="starbot-notice">自定义配置可能影响 StarBot 运行, 除非您知道您在做什么, 否则请不要修改此页面中的设置</div>'
+                + '</div><div class="starbot-notice">自定义配置可能影响 StarBot 运行，除非您知道您在做什么，否则请不要修改此页面中的设置</div>'
                 + (newKey ? '<div class="starbot-surface starbot-new-key"><h3>新增配置</h3><div class="starbot-field-grid"><label class="starbot-field">配置键<input id="starbot-new-path" class="starbot-input"></label><label class="starbot-field">值类型<select id="starbot-new-type" class="starbot-select"><option value="string">文本</option><option value="integer">整数</option><option value="number">小数</option><option value="boolean">开关</option><option value="object">对象</option><option value="array">列表</option><option value="null">空值</option></select></label></div><div class="starbot-new-key-actions">' + button('取消', 'cancel-key', []) + button('添加配置', 'confirm-key', []) + '</div></div>' : '')
-                + entries.map(({ p, v }) => '<section class="starbot-surface starbot-custom-block"><span class="starbot-path starbot-custom-path">' + esc(p[0] === 'advanced' ? '高级配置' : p[0] === 'starbot' ? 'StarBot 配置 - ' + p.slice(0, -1).join(' / ') : p.slice(0, -1).join(' / ') || '根节点') + '</span>' + tree(v, p) + '</section>').join('')
+                + entries.map(({ p, v }) => '<section class="starbot-surface starbot-custom-block"><span class="starbot-path starbot-custom-path">' + esc(p[0] === 'advanced' ? '高级配置' : p[0] === 'starbot' ? 'StarBot 配置：' + p.slice(0, -1).join(' / ') : p.slice(0, -1).join(' / ') || '根节点') + '</span>' + tree(v, p) + '</section>').join('')
                 + (removed.length ? '<section class="starbot-surface starbot-custom-block"><h3>已移除的自定义配置</h3>'
                     + removed.map(({p}) => '<div class="starbot-tree-heading"><span class="starbot-path">' + esc(p[0] === 'advanced' ? p[1] : p.join('.')) + '</span>'
                         + restoreActiveButton(p) + '</div>').join('') + '</section>' : '');
@@ -881,10 +881,10 @@
                 return '此操作仅在 StarBot 正常运行时可用';
             }
             if (errors.length || rawIssue) {
-                return '请先修正页面中的配置错误, 再执行此操作';
+                return '请先修正页面中的配置错误，再执行此操作';
             }
             if (metaIssues.length || conflictDefinitions.some(item => get(actionData, item.path) === undefined)) {
-                return '请先处理 "配置冲突" 中的问题, 再执行此操作';
+                return '请先处理“配置冲突”中的问题，再执行此操作';
             }
             return '';
         }
@@ -968,7 +968,7 @@
             if (action.confirmation && !await confirmAction(action.confirmation)) {
                 return;
             }
-            actionStates.set(key, {state:'running', message:'正在执行, 请稍候'});
+            actionStates.set(key, {state:'running', message:'正在执行，请稍候'});
             refreshActions();
             try {
                 let result = await request('api/action', {module:path[0], group:path[1], action:path[2], configuration:selectActionConfiguration(actionData, action.parameters)});
@@ -984,13 +984,13 @@
                         if ([401, 403, 404].includes(error.status)) {
                             throw error;
                         }
-                        actionStates.set(key, {...result, message:'暂时无法获取进度, 正在重新连接…'});
+                        actionStates.set(key, {...result, message:'暂时无法获取进度，正在重新连接…'});
                     }
                     refreshActions();
                 }
             }
             catch (error) {
-                actionStates.set(key, {state:'failed', message:error.message || '请求未完成, 请稍后重试'});
+                actionStates.set(key, {state:'failed', message:error.message || '请求未完成，请稍后重试'});
                 if (error.details?.errors) {
                     serverErrors = mergeIssues(serverErrors.filter(isDuplicateSpringIssue), error.details.errors, snapshot.index);
                     refresh();
@@ -1028,7 +1028,7 @@
                     + renderGroupContent(moduleMeta, group);
             }
             if (rawMode) {
-                body = '<div class="starbot-section-heading"><h2>' + (snapshot.readOnly ? 'JSON 原文 (只读)' : '编辑 JSON') + '</h2></div>' + (snapshot.readOnly || snapshot.count > 1 ? '<div class="starbot-notice">' + esc(snapshot.readOnly || '此文件包含多个 JSON 配置段, 请直接编辑原文') + '</div>' : '') + '<textarea id="starbot-raw" class="starbot-textarea starbot-raw" aria-label="JSON 原文" ' + (snapshot.readOnly ? 'readonly' : '') + '>' + esc(rawDraft) + '</textarea>';
+                body = '<div class="starbot-section-heading"><h2>' + (snapshot.readOnly ? 'JSON 原文（只读）' : '编辑 JSON') + '</h2></div>' + (snapshot.readOnly || snapshot.count > 1 ? '<div class="starbot-notice">' + esc(snapshot.readOnly || '此文件包含多个 JSON 配置段，请直接编辑原文') + '</div>' : '') + '<textarea id="starbot-raw" class="starbot-textarea starbot-raw" aria-label="JSON 原文" ' + (snapshot.readOnly ? 'readonly' : '') + '>' + esc(rawDraft) + '</textarea>';
             }
             editor.innerHTML = body;
             renderMeta();
@@ -1093,7 +1093,7 @@
                 const path = JSON.parse(card.dataset.conflict);
                 const status = conflictSelection(path, data, snapshot.data);
                 const state = card.querySelector('.starbot-conflict-state');
-                state.textContent = {pending:'待选择',draft:'已选择, 尚未保存',saved:'已保存'}[status];
+                state.textContent = {pending:'待选择',draft:'已选择，尚未保存',saved:'已保存'}[status];
                 state.dataset.state = status;
                 const n = fieldMetaAt(path);
                 for (const option of card.querySelectorAll('[data-choice-index]')) {
@@ -1107,7 +1107,7 @@
             }
             const summary = root.querySelector('#starbot-validation');
             if (summary) {
-                summary.innerHTML = displayErrors.length ? '<div class="starbot-validation-box" role="alert"><strong>有 ' + displayErrors.length + ' 项配置需要处理</strong>' + displayErrors.map((e, i) => '<button type="button" data-error-index="' + i + '">' + esc(pathText(e.path)) + ': ' + esc(e.message) + '</button>').join('') + '</div>' : '';
+                summary.innerHTML = displayErrors.length ? '<div class="starbot-validation-box" role="alert"><strong>有 ' + displayErrors.length + ' 项配置需要处理</strong>' + displayErrors.map((e, i) => '<button type="button" data-error-index="' + i + '">' + esc(pathText(e.path)) + '：' + esc(e.message) + '</button>').join('') + '</div>' : '';
             }
             const pending = pendingLocations(snapshot.pendingPaths, locations);
             for (const moduleMeta of meta) {
@@ -1156,7 +1156,7 @@
                     badge?.remove();
                 }
             }
-            root.querySelector('#starbot-error-total').textContent = displayErrors.length ? ' - ' + displayErrors.length : '';
+            root.querySelector('#starbot-error-total').textContent = displayErrors.length ? '（' + displayErrors.length + '）' : '';
         }
         window.addEventListener('config-regex-result', () => {
             const focused = document.activeElement;
@@ -1236,7 +1236,7 @@
                     return;
                 }
                 if (own(fieldMetaAt(parentPath).mapEntries, k)) {
-                    toast('这个属性已有独立表单入口, 请直接编辑该配置项');
+                    toast('这个属性已有独立表单入口，请直接编辑该配置项');
                     render();
                     return;
                 }
@@ -1340,13 +1340,13 @@
                 const integer = el.dataset.number === 'integer';
                 let message;
                 if (!el.value.trim()) {
-                    message = '请填写' + (integer ? '整数' : '数字') + ', 或删除此条目';
+                    message = '请填写' + (integer ? '整数' : '数字') + '，或删除此条目';
                 }
                 else if (integer && Number.isInteger(Number(el.value))) {
-                    message = '数字超出支持范围, 请输入 -9007199254740991 到 9007199254740991 之间的整数';
+                    message = '数字超出支持范围，请输入 -9007199254740991 到 9007199254740991 之间的整数';
                 }
                 else {
-                    message = integer ? '请填写整数' : '请填写完整的数字, 例如 10 或 1.5';
+                    message = integer ? '请填写整数' : '请填写完整的数字，例如 10 或 1.5';
                 }
                 numericErrors.set(pid(p), { path: p, message, tab: active, group: section });
                 if (fieldMetaAt(p).type === 'any') {
@@ -1396,7 +1396,7 @@
             const p = JSON.parse(form.dataset.newMap), n = fieldMetaAt(p), keyInput = form.elements.namedItem('key'), key = keyInput.value;
             const label = String(n.keyMeta?.label ?? '').trim() || '条目名称';
             const message = !key.trim() ? '请输入' + label
-                : own(n.mapEntries, key) ? '这个属性已有独立表单入口, 请直接编辑该配置项'
+                : own(n.mapEntries, key) ? '这个属性已有独立表单入口，请直接编辑该配置项'
                     : own(value(n, p), key) ? label + '已存在' : '';
             if (message) {
                 form.querySelector('.starbot-error').textContent = message;
@@ -1565,7 +1565,7 @@
                 return;
             }
             if (a === 'custom-conflict') {
-                if (fieldMetaAt(p).typeConflict && !await confirmAction('插件间建议的数据类型不一致, 其他插件可能无法兼容', '确认配置选择', '仍然选择')) {
+                if (fieldMetaAt(p).typeConflict && !await confirmAction('插件间建议的数据类型不一致，其他插件可能无法兼容', '确认配置选择', '仍然选择')) {
                     return;
                 }
                 customConflicts.add(pid(p));
@@ -1575,7 +1575,7 @@
                 }
             }
             if (a === 'use-suggestion') {
-                if (fieldMetaAt(p).typeConflict && !await confirmAction('插件间建议的数据类型不一致, 其他插件可能无法兼容', '确认配置选择', '仍然选择')) {
+                if (fieldMetaAt(p).typeConflict && !await confirmAction('插件间建议的数据类型不一致，其他插件可能无法兼容', '确认配置选择', '仍然选择')) {
                     return;
                 }
                 customConflicts.delete(pid(p));
@@ -1784,7 +1784,7 @@
             root.querySelector('#starbot-diagnostics').innerHTML = (source.diagnostics || []).filter(d => d.severity !== 'info' && !d.blocking)
                 .map(d => '<div class="starbot-diagnostic">' + (d.sources
                     ? '<strong>' + esc(d.title) + '</strong><p>' + esc(d.message) + '</p>' + renderDiagnosticSources(d.sources)
-                    : esc(d.source) + ' - ' + esc(pathText(d.path)) + ': ' + esc(d.message)) + '</div>').join('');
+                    : esc(d.source) + ' - ' + esc(pathText(d.path)) + '：' + esc(d.message)) + '</div>').join('');
             if (snapshot.pendingPaths?.length) {
                 root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-pending-notice" role="status">' + restartBadge([]) + '<span>有 ' + snapshot.pendingPaths.length + ' 项已保存配置等待重启生效</span></div>';
             }
@@ -1792,10 +1792,10 @@
                 root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-diagnostic starbot-blocking" role="alert">' + esc(rawIssue) + '</div>';
             }
             if (snapshot.unsafeNumbers) {
-                root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-diagnostic">文件包含超出浏览器精度的整数. 涉及这些值的修改请使用原文编辑, 其他字段可正常修改</div>';
+                root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-diagnostic">文件包含超出浏览器精度的整数。涉及这些值的修改请使用原文编辑，其他字段可正常修改</div>';
             }
             if (rawMode && displayErrors.length) {
-                root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-diagnostic starbot-blocking">' + displayErrors.map(error => (snapshot.count > 1 && error.document !== undefined ? '第 ' + (error.document + 1) + ' 段 - ' : '') + esc(error.path.join('.')) + ': ' + esc(error.message)).join('<br>') + '</div>';
+                root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-diagnostic starbot-blocking">' + displayErrors.map(error => (snapshot.count > 1 && error.document !== undefined ? '第 ' + (error.document + 1) + ' 段 · ' : '') + esc(error.path.join('.')) + '：' + esc(error.message)).join('<br>') + '</div>';
             }
             root.querySelector('[data-action="save"]').disabled = busy || !!snapshot.readOnly;
             root.querySelector('[data-action="reload"]').disabled = busy;
@@ -1818,7 +1818,7 @@
                 if (rawMode) {
                     const draft = result.draft;
                     if (draft.count !== 1) {
-                        const message = '此文件包含多个 JSON 配置段, 请继续编辑 JSON, 暂时无法用表单表示';
+                        const message = '此文件包含多个 JSON 配置段，请继续编辑 JSON，暂时无法用表单表示';
                         rawIssue = message;
                         serverErrors = [];
                         render();
@@ -1894,7 +1894,7 @@
             if (errors.length || rawMode && rawIssue) {
                 refresh();
                 renderMeta();
-                toast(rawIssue || '有 ' + displayErrors.length + ' 项配置需要修正, 请查看下方标红的内容', 'error');
+                toast(rawIssue || '有 ' + displayErrors.length + ' 项配置需要修正，请查看下方标红的内容', 'error');
                 return;
             }
 
@@ -1916,17 +1916,17 @@
                 serverErrors = [];
                 render();
                 if (errors.length) {
-                    toast('有 ' + displayErrors.length + ' 项配置需要修正, 请查看下方标红的内容', 'error');
+                    toast('有 ' + displayErrors.length + ' 项配置需要修正，请查看下方标红的内容', 'error');
                 }
                 else {
-                    toast(result.unchanged ? '配置没有变化' : result.restartRequired ? '配置已保存, 部分修改将在重启后生效' : '配置已保存', 'success');
+                    toast(result.unchanged ? '配置没有变化' : result.restartRequired ? '配置已保存，部分修改将在重启后生效' : '配置已保存', 'success');
                 }
             }
             catch (error) {
                 serverErrors = error.details?.errors || [];
                 rawIssue = rawMode && !serverErrors.length ? error.message : '';
                 render();
-                toast(errors.length ? '有 ' + displayErrors.length + ' 项配置需要修正, 请查看下方标红的内容' : error.message, 'error');
+                toast(errors.length ? '有 ' + displayErrors.length + ' 项配置需要修正，请查看下方标红的内容' : error.message, 'error');
             }
             finally {
                 busy = false;

@@ -103,7 +103,7 @@ public class StarBotCommandService {
             process(message);
             completion.complete(null);
         } catch (Exception e) {
-            log.error("处理消息失败: {}", JSON.toJSONString(message), e);
+            log.error("处理消息失败：{}", JSON.toJSONString(message), e);
             completion.completeExceptionally(e);
         }
     }
@@ -139,7 +139,7 @@ public class StarBotCommandService {
                     matched.add(command);
                 }
             } catch (Exception e) {
-                log.error("命令 {} ({}) 匹配异常, 消息: {}", command.getName(), command.getId(), JSON.toJSONString(message), e);
+                log.error("命令 {}（{}）匹配异常，消息：{}", command.getName(), command.getId(), JSON.toJSONString(message), e);
             }
         }
 
@@ -149,9 +149,9 @@ public class StarBotCommandService {
                 StarBotCommandPolicy.Decision decision = policy.evaluate(command, context);
                 if (decision.isDisabled()) {
                     if (decision.isGlobalDisabled()) {
-                        log.info("[{}] {} 命令 {} ({}) 未执行: {}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "命令已全局禁用");
+                        log.info("[{}] {} 命令 {}（{}）未执行：{}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "命令已全局禁用");
                     } else if (decision.isGroupDisabled()) {
-                        log.info("[{}] {} 命令 {} ({}) 未执行: {}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "命令已在当前会话禁用");
+                        log.info("[{}] {} 命令 {}（{}）未执行：{}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "命令已在当前会话禁用");
                         context.reply("此命令已被禁用~");
                     }
                     continue;
@@ -159,19 +159,19 @@ public class StarBotCommandService {
 
                 if (!decision.isAllowed()) {
                     if (!decision.isScopeAllowed()) {
-                        log.info("[{}] {} 命令 {} ({}) 未执行: {}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "命令不适用于当前会话类型");
+                        log.info("[{}] {} 命令 {}（{}）未执行：{}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "命令不适用于当前会话类型");
                         context.reply("此命令不适用于当前会话类型~");
                     } else if (!decision.isPermissionAllowed()) {
-                        log.info("[{}] {} 命令 {} ({}) 未执行: {}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "权限不足");
+                        log.info("[{}] {} 命令 {}（{}）未执行：{}", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId(), "权限不足");
                         context.reply("您没有执行此命令的权限~");
                     }
                     continue;
                 }
 
                 command.execute(context);
-                log.info("[{}] {} 命令 {} ({}) 执行成功", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId());
+                log.info("[{}] {} 命令 {}（{}）执行成功", context.getType().getStr(), context.getTargetId(), command.getName(), command.getId());
             } catch (Exception e) {
-                log.error("命令 {} ({}) 执行异常, 消息: {}", command.getName(), command.getId(), JSON.toJSONString(message), e);
+                log.error("命令 {}（{}）执行异常，消息：{}", command.getName(), command.getId(), JSON.toJSONString(message), e);
             }
         }
     }

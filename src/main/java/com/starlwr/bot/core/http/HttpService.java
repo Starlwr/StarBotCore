@@ -96,7 +96,7 @@ public class HttpService {
         } catch (Exception e) {
             if (properties.getDebug().isNetworkDebug()) {
                 long cost = System.currentTimeMillis() - startTime;
-                networkLogger.error("{} <- [{}]({} ms): {}", method.name(), e.getMessage(), cost, url, e);
+                networkLogger.error("{} <- [{}]（{} ms）：{}", method.name(), e.getMessage(), cost, url, e);
             }
             throw e;
         }
@@ -114,9 +114,9 @@ public class HttpService {
             if (result instanceof byte[] bytes) {
                 result = "二进制数据（" + bytes.length + " 字节）";
             }
-            networkLogger.info("{} <- [{}]({} ms): {}\n响应正文: {}", method.name(), status, cost, url, result);
+            networkLogger.info("{} <- [{}]（{} ms）：{}\n响应正文：{}", method.name(), status, cost, url, result);
         } else {
-            networkLogger.info("{} <- [{}]({} ms): {}", method.name(), status, cost, url);
+            networkLogger.info("{} <- [{}]（{} ms）：{}", method.name(), status, cost, url);
         }
 
         return response;

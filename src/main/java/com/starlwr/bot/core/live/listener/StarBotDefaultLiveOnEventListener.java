@@ -54,9 +54,9 @@ public class StarBotDefaultLiveOnEventListener {
     @EventListener
     public void onLiveOnEventSetLiveData(LiveOnEvent event) {
         if (event.isReconnect()) {
-            log.info("[{}] [断线重连] {}(UID: {}, 房间号: {})", event.getPlatform(), event.getSource().getUname(), event.getSource().getUid(), event.getSource().getRoomIdString());
+            log.info("[{}] [断线重连] {}（UID：{}，房间号：{}）", event.getPlatform(), event.getSource().getUname(), event.getSource().getUid(), event.getSource().getRoomIdString());
         } else {
-            log.info("[{}] [开播] {}(UID: {}, 房间号: {})", event.getPlatform(), event.getSource().getUname(), event.getSource().getUid(), event.getSource().getRoomIdString());
+            log.info("[{}] [开播] {}（UID：{}，房间号：{}）", event.getPlatform(), event.getSource().getUname(), event.getSource().getUid(), event.getSource().getRoomIdString());
         }
 
         liveDataService.setLiveStatus(event.getPlatform(), event.getSource().getUid(), true);

@@ -52,9 +52,9 @@ public abstract class AbstractDataSource {
 
     /**
      * 加载数据源，读取完毕后需调用 add 方法将推送用户添加至数据源中
-     * PushUser 仅须填充 uid, platform, enabled, targets 字段
-     * PushTarget 仅须填充 user, platform, type, num, enabled, messages 字段
-     * PushMessage 仅须填充 target, event, handler, params, enabled 字段
+     * PushUser 仅须填充 uid，platform，enabled，targets 字段
+     * PushTarget 仅须填充 user，platform，type，num，enabled，messages 字段
+     * PushMessage 仅须填充 target，event，handler，params，enabled 字段
      */
     public abstract void load();
 
@@ -79,7 +79,7 @@ public abstract class AbstractDataSource {
 
         for (PushUser user: users) {
             if (this.userMap.containsKey(user.getPlatform()) && this.userMap.get(user.getPlatform()).containsKey(user.getUid())) {
-                throw new DataSourceException("数据源中已存在该推送用户 (平台: " + user.getPlatform() + ", UID: " + user.getUid() + "), 无法重复添加");
+                throw new DataSourceException("数据源中已存在该推送用户（平台：" + user.getPlatform() + "，UID：" + user.getUid() + "），无法重复添加");
             }
         }
 
@@ -96,7 +96,7 @@ public abstract class AbstractDataSource {
             dataSourceServiceRegistry.getDataSourceService(platform).ifPresentOrElse(
                     service -> service.completePushUsers(platformMap.get(platform)),
                     () -> {
-                        log.warn("未找到数据源服务实现类: {}, 请安装相应平台推送插件", platform);
+                        log.warn("未找到数据源服务实现类：{}，请安装相应平台推送插件", platform);
                         notSupportedPlatforms.add(platform);
                     }
             );
@@ -110,7 +110,7 @@ public abstract class AbstractDataSource {
 
             initPushMessageParams(user);
 
-            log.info("新增推送用户: (UID: {}, 昵称: {}, 房间号: {}, 平台: {})", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
+            log.info("新增推送用户：（UID：{}，昵称：{}，房间号：{}，平台：{}）", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
 
             StarBotDataSourceAddEvent event = new StarBotDataSourceAddEvent(user, Instant.now());
             eventPublisher.publishEvent(event);
@@ -123,7 +123,7 @@ public abstract class AbstractDataSource {
      */
     public synchronized void remove(@NonNull PushUser user) {
         if (!this.userMap.containsKey(user.getPlatform()) || !this.userMap.get(user.getPlatform()).containsKey(user.getUid())) {
-            throw new DataSourceException("数据源中不存在该推送用户 (平台: " + user.getPlatform() + ", UID: " + user.getUid() + "), 无需移除");
+            throw new DataSourceException("数据源中不存在该推送用户（平台：" + user.getPlatform() + "，UID：" + user.getUid() + "），无需移除");
         }
 
         user = this.userMap.get(user.getPlatform()).get(user.getUid());
@@ -134,7 +134,7 @@ public abstract class AbstractDataSource {
         }
         this.users.remove(user);
 
-        log.info("移除推送用户: (UID: {}, 昵称: {}, 房间号: {}, 平台: {})", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
+        log.info("移除推送用户：（UID：{}，昵称：{}，房间号：{}，平台：{}）", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
 
         StarBotDataSourceRemoveEvent event = new StarBotDataSourceRemoveEvent(user, Instant.now());
         eventPublisher.publishEvent(event);
@@ -186,7 +186,7 @@ public abstract class AbstractDataSource {
             dataSourceServiceRegistry.getDataSourceService(platform).ifPresentOrElse(
                     service -> service.completePushUsers(platformMap.get(platform)),
                     () -> {
-                        log.warn("未找到数据源服务实现类: {}, 请安装相应平台推送插件", platform);
+                        log.warn("未找到数据源服务实现类：{}，请安装相应平台推送插件", platform);
                         notSupportedPlatforms.add(platform);
                     }
             );
@@ -197,7 +197,7 @@ public abstract class AbstractDataSource {
         for (PushUser user : updates) {
             PushUser oldUser = this.userMap.get(user.getPlatform()).get(user.getUid());
             if (oldUser == null) {
-                throw new DataSourceException("数据源中不存在该推送用户 (平台: " + user.getPlatform() + ", UID: " + user.getUid() + "), 无法更新");
+                throw new DataSourceException("数据源中不存在该推送用户（平台：" + user.getPlatform() + "，UID：" + user.getUid() + "），无法更新");
             }
 
             if (oldUser.same(user)) {
@@ -212,13 +212,13 @@ public abstract class AbstractDataSource {
             boolean unameChanged = !Objects.equals(oldUser.getUname(), user.getUname());
             boolean faceChanged = !Objects.equals(oldUser.getFace(), user.getFace());
             if (unameChanged) {
-                log.info("推送用户 (UID: {}, 房间号: {}, 平台: {}) 昵称由 {} 更新为 {}", user.getUid(), user.getRoomIdString(), user.getPlatform(), oldUser.getUname(), user.getUname());
+                log.info("推送用户（UID：{}，房间号：{}，平台：{}）昵称由 {} 更新为 {}", user.getUid(), user.getRoomIdString(), user.getPlatform(), oldUser.getUname(), user.getUname());
             }
             if (faceChanged) {
-                log.info("推送用户 (UID: {}, 昵称: {}, 房间号: {}, 平台: {}) 头像由 {} 更新为 {}", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform(), oldUser.getFace(), user.getFace());
+                log.info("推送用户（UID：{}，昵称：{}，房间号：{}，平台：{}）头像由 {} 更新为 {}", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform(), oldUser.getFace(), user.getFace());
             }
             if (!unameChanged && !faceChanged) {
-                log.info("推送用户 (UID: {}, 昵称: {}, 房间号: {}, 平台: {}) 推送配置已更新", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
+                log.info("推送用户（UID：{}，昵称：{}，房间号：{}，平台：{}）推送配置已更新", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
             }
 
             StarBotDataSourceUpdateEvent event = new StarBotDataSourceUpdateEvent(oldUser, user, Instant.now());
@@ -243,7 +243,7 @@ public abstract class AbstractDataSource {
                     message.setHandlerInstance(null);
                     message.setEventClass(null);
                     message.setParamsJsonObject(null);
-                    log.error("不存在的事件处理器: {}, 请检查推送配置", message.getHandler());
+                    log.error("不存在的事件处理器：{}，请检查推送配置", message.getHandler());
                     continue;
                 }
 
@@ -254,7 +254,7 @@ public abstract class AbstractDataSource {
                             message.getParamsJsonObject().put(entry.getKey(), entry.getValue());
                         }
                     } catch (Exception e) {
-                        log.error("解析推送消息参数失败, 请检查格式是否正确: {}", message.getParams(), e);
+                        log.error("解析推送消息参数失败，请检查格式是否正确：{}", message.getParams(), e);
                     }
                 }
             }

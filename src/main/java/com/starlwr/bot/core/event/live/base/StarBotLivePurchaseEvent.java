@@ -11,7 +11,7 @@ import lombok.ToString;
 import java.time.Instant;
 
 /**
- * 直播间消费事件 (礼物、会员等)
+ * 直播间消费事件（礼物、会员等）
  */
 @Getter
 @Setter

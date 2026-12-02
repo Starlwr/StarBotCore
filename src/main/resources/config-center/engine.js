@@ -24,7 +24,7 @@ function selectActionConfiguration(document, parameters) {
                 break;
             }
             if (current === null || typeof current !== 'object' || Array.isArray(current)) {
-                throw new Error('配置路径的上级需要是对象, 请检查相关配置');
+                throw new Error('配置路径的上级需要是对象，请检查相关配置');
             }
             current = own(current, part) ? current[part] : undefined;
         }
@@ -60,7 +60,7 @@ function selectActionConfiguration(document, parameters) {
 function customConfigPath(text) {
     const parts = text.trim().split('.').map(part => part.trim());
     if (parts.some(part => !part) || (parts.length === 1 && ['starbot', 'advanced'].includes(parts[0]))) {
-        throw new Error('请填写配置路径, 层级名称不能为空');
+        throw new Error('请填写配置路径，层级名称不能为空');
     }
     if (parts[0] === 'starbot') {
         return parts;
@@ -82,10 +82,10 @@ function customConfigConflict(document, path, claims, fieldMetaAt) {
             const types = Array.isArray(type) ? type : [type];
             if (types.every(type => ['string', 'integer', 'number', 'boolean', 'null'].includes(type))) {
                 const name = claim[0] === 'advanced' ? claim[1] : claim.join('.');
-                return '"' + name + '" 只能设置一个值, 不能添加子配置';
+                return '“' + name + '”只能设置一个值，不能添加子配置';
             }
         }
-        return '这个配置已有表单入口, 请在对应模块中修改';
+        return '这个配置已有表单入口，请在对应模块中修改';
     }
     if (path[0] === 'advanced' && Object.keys(document.advanced || {}).some(key => {
         if (path.length > 2 && key === path[1]) {
@@ -94,19 +94,19 @@ function customConfigConflict(document, path, claims, fieldMetaAt) {
         const existing = comparable(['advanced', key]);
         return starts(existing, target) || starts(target, existing);
     })) {
-        return '这个高级配置已存在, 或与已有配置的层级重叠';
+        return '这个高级配置已存在，或与已有配置的层级重叠';
     }
     let current = document;
     for (let index = 0; index < path.length; index++) {
         if (!current || typeof current !== 'object' || (Array.isArray(current) && !Number.isInteger(path[index]))) {
-            return '父级路径不是对象, 不能添加子配置';
+            return '父级路径不是对象，不能添加子配置';
         }
         if (!own(current, path[index])) {
             return '';
         }
         current = current[path[index]];
     }
-    return '这个配置已存在, 请直接编辑已有配置';
+    return '这个配置已存在，请直接编辑已有配置';
 }
 const get = (o, p) => p.reduce((v, k) => own(v, k) ? v[k] : undefined, o);
 const groupPath = (moduleMeta, group) => group.configPath || moduleMeta.basePath.concat(group.path);
@@ -364,7 +364,7 @@ function compare(a, op, b) {
         case '!between': return !compare(a, 'between', b);
         case 'matches': return regexMatch(a, b);
         case 'between': return Array.isArray(b) && typeof a === 'number' && a >= b[0] && a <= b[1];
-        default: throw new Error('不支持的比较符: ' + op);
+        default: throw new Error('不支持的比较符：' + op);
     }
 }
 function condition(c, ctx) {
@@ -572,7 +572,7 @@ function checkRule(v, r, ctx, whenContext = ctx) {
             return n === 0 || n === r.paths.length;
         }
         case 'mutuallyExclusive': return r.paths.filter(p => !empty(get(v, p))).length <= 1;
-        default: throw new Error('不支持的校验规则: ' + r.rule);
+        default: throw new Error('不支持的校验规则：' + r.rule);
     }
 }
 function jsonWrite(value) {

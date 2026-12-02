@@ -94,7 +94,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
         for (File lib : libs) {
             Matcher matcher = jarPattern.matcher(lib.getName());
             if (!matcher.matches()) {
-                log.error("无法解析的依赖: {}", lib.getName());
+                log.error("无法解析的依赖：{}", lib.getName());
                 continue;
             }
 
@@ -165,7 +165,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                         plugins.add(plugin);
 
                         StarBotPluginMeta meta = plugin.getMeta();
-                        log.info("已注册插件 {} v{} --{}: {}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
+                        log.info("已注册插件 {} v{} --{}：{}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
                     }
                 }
             } catch (Exception e) {
@@ -188,7 +188,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                         Class<?> clazz = Class.forName(className, false, pluginClassLoader);
 
                         if (!clazz.isInterface() && !Modifier.isAbstract(clazz.getModifiers()) && clazz.isAnnotationPresent(StarBotComponent.class)) {
-                            log.debug("加载 StarBot 组件: {} - {}", plugin.getJarFile().getName(), clazz.getName());
+                            log.debug("加载 StarBot 组件：{} - {}", plugin.getJarFile().getName(), clazz.getName());
                             plugin.getComponentClasses().add(clazz);
                         }
                     } catch (Exception e) {
@@ -211,7 +211,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                                 for (String name : names) {
                                     if (registry.containsBeanDefinition(name)) {
                                         registry.removeBeanDefinition(name);
-                                        log.debug("StarBot 组件: {} - {} 根据名称移除类定义: {}", plugin.getJarFile().getName(), clazz.getName(), name);
+                                        log.debug("StarBot 组件：{} - {} 根据名称移除类定义：{}", plugin.getJarFile().getName(), clazz.getName(), name);
                                     }
                                 }
                                 Class<?>[] types = (Class<?>[]) attributes.get("type");
@@ -220,7 +220,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                                         if (type.isAssignableFrom(componentClasses.get(name)) && registry.containsBeanDefinition(name)) {
                                             registry.removeBeanDefinition(name);
                                             componentClasses.remove(name);
-                                            log.debug("StarBot 组件: {} - {} 根据类型 {} 移除类定义: {}", plugin.getJarFile().getName(), clazz.getName(), type.getName(), name);
+                                            log.debug("StarBot 组件：{} - {} 根据类型 {} 移除类定义：{}", plugin.getJarFile().getName(), clazz.getName(), type.getName(), name);
                                         }
                                     }
                                 }
@@ -234,14 +234,14 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                             if (attributes != null) {
                                 String[] profiles = (String[]) attributes.get("value");
                                 if (!environment.acceptsProfiles(Profiles.of(profiles))) {
-                                    log.debug("StarBot 组件: {} - {} 不匹配 @Profile 条件: {}, 不注册至 Spring 容器中", plugin.getJarFile().getName(), clazz.getName(), Arrays.toString(profiles));
+                                    log.debug("StarBot 组件：{} - {} 不匹配 @Profile 条件：{}，不注册至 Spring 容器中", plugin.getJarFile().getName(), clazz.getName(), Arrays.toString(profiles));
                                     continue;
                                 }
                             }
                         }
 
                         if (shouldSkip(registry, beanDefinition)) {
-                            log.debug("StarBot 组件: {} - {} 不满足 @Condition 条件, 不注册至 Spring 容器中", plugin.getJarFile().getName(), clazz.getName());
+                            log.debug("StarBot 组件：{} - {} 不满足 @Condition 条件，不注册至 Spring 容器中", plugin.getJarFile().getName(), clazz.getName());
                             continue;
                         }
 
@@ -259,9 +259,9 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
                     }
 
                     StarBotPluginMeta meta = plugin.getMeta();
-                    log.info("已加载插件 {} v{} --{}: {}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
+                    log.info("已加载插件 {} v{} --{}：{}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
                 } else {
-                    log.warn("插件 {} v{} --{}: {} 没有可加载的组件, 将跳过加载", plugin.getMeta().getName(), plugin.getMeta().getVersion(), plugin.getMeta().getAuthor(), plugin.getMeta().getDescription());
+                    log.warn("插件 {} v{} --{}：{} 没有可加载的组件，将跳过加载", plugin.getMeta().getName(), plugin.getMeta().getVersion(), plugin.getMeta().getAuthor(), plugin.getMeta().getDescription());
                 }
             }
         } else {
@@ -360,7 +360,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
         for (StarBotPlugin plugin : plugins) {
             String pluginId = plugin.getId();
             if (latestMap.containsKey(pluginId)) {
-                log.error("检测到存在重复插件: {}, 仅保留较新版本", pluginId);
+                log.error("检测到存在重复插件：{}，仅保留较新版本", pluginId);
             }
 
             latestMap.put(pluginId, plugin);
@@ -385,7 +385,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
 
                 for (Dependency dependency: plugin.getPluginDependencies()) {
                     if (!existsPluginIds.contains(dependency.getId())) {
-                        log.error("未安装插件 {} 的前置依赖插件 {}, 无法加载该插件", plugin.getId(), dependency.getId());
+                        log.error("未安装插件 {} 的前置依赖插件 {}，无法加载该插件", plugin.getId(), dependency.getId());
                         it.remove();
                         changed = true;
                         break;
@@ -443,7 +443,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
         if (sortedIds.size() != plugins.size()) {
             List<List<String>> cycles = findAllCycles(graph);
 
-            log.error("插件间存在循环依赖, 无法加载以下插件:\n{}", cycles.stream().map(this::getCycleGraph).collect(Collectors.joining("\n")));
+            log.error("插件间存在循环依赖，无法加载以下插件：\n{}", cycles.stream().map(this::getCycleGraph).collect(Collectors.joining("\n")));
 
             Set<String> nodesInCycles = cycles.stream().flatMap(Collection::stream).collect(Collectors.toSet());
             plugins.removeIf(plugin -> nodesInCycles.contains(plugin.getId()));

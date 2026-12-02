@@ -136,13 +136,13 @@ public class StarBotCoreApplication {
                 String files = classConflicts
                         ? invalid || conflicts || hasDuplicates ? "插件配置元数据和 data/config.json" : "插件配置元数据"
                         : "data/config.json";
-                log.error("{}, 且配置中心已关闭, 请修正 {} 后重启 StarBot", reason, files);
+                log.error("{}，且配置中心已关闭，请修正 {} 后重启 StarBot", reason, files);
                 System.exit(1);
                 return;
             }
 
             if (!editing) {
-                log.warn("{}, 已切换至独立配置中心, {}后重启 StarBot", reason,
+                log.warn("{}，已切换至独立配置中心，{}后重启 StarBot", reason,
                         classConflicts ? "请查看配置声明问题并处理" : "请处理");
             }
             editing = true;
@@ -150,7 +150,7 @@ public class StarBotCoreApplication {
 
         if (editing && !configEnabled) {
             configService.destroy();
-            log.error("配置中心已关闭, 无法使用 --config. 请在 data/config.json 中将 starbot.core.config-center.enabled 改为 true 后重试");
+            log.error("配置中心已关闭，无法使用 --config，请在 data/config.json 中将 starbot.core.config-center.enabled 改为 true 后重试");
             System.exit(1);
             return;
         }
@@ -163,8 +163,8 @@ public class StarBotCoreApplication {
         boolean randomPassword = configEnabled && StringUtils.isBlank(configuredPassword);
         String token = configEnabled ? createConfigPassword(configService) : null;
         String loginNotice = randomPassword ? (configService.isPasswordReset()
-                ? "访问密码已重置, 请使用 StarBot 控制台中的随机密码登录"
-                : "当前使用随机访问密码, 请查看 StarBot 控制台中的登录密码") : "";
+                ? "访问密码已重置，请使用 StarBot 控制台中的随机密码登录"
+                : "当前使用随机访问密码，请查看 StarBot 控制台中的登录密码") : "";
 
         // 独立模式只启动配置 HTTP 服务和文件监听
         if (editing) {
@@ -225,9 +225,9 @@ public class StarBotCoreApplication {
             ConfigMetaRegistry registry = configService.getRegistry();
             String host = environment.getProperty("server.address");
             if (host == null && !invalidAddress && registry.hasSelectionConflict(List.of("advanced", "server.address"))) {
-                message = "监听地址存在配置冲突, 请在 data/config.json 中设置 server.address 或使用 --server.address 指定";
+                message = "监听地址存在配置冲突，请在 data/config.json 中设置 server.address 或使用 --server.address 指定";
             } else if (!environment.containsProperty("server.port") && !invalidPort && registry.hasSelectionConflict(List.of("advanced", "server.port"))) {
-                message = "监听端口存在配置冲突, 请在 data/config.json 中设置 server.port 或使用 --server.port 指定";
+                message = "监听端口存在配置冲突，请在 data/config.json 中设置 server.port 或使用 --server.port 指定";
             } else {
                 // 非整数和超出范围的端口使用同一提示
                 Integer port;
@@ -237,7 +237,7 @@ public class StarBotCoreApplication {
                     port = null;
                 }
                 if (port == null || port < 0 || port > 65535) {
-                    message = "监听端口必须是 0 到 65535 之间的整数, 请检查 server.port";
+                    message = "监听端口必须是 0 到 65535 之间的整数，请检查 server.port";
                 } else {
                     // 初始化生效配置，绑定端口并登记退出时要关闭的服务
                     if (!invalidDocument && errors.isEmpty()) {
@@ -259,13 +259,13 @@ public class StarBotCoreApplication {
                 }
             }
         } catch (UnknownHostException e) {
-            message = "无法解析配置中心监听地址, 请检查 server.address";
+            message = "无法解析配置中心监听地址，请检查 server.address";
         } catch (BindException e) {
-            message = "无法绑定配置中心监听地址, 请检查 server.port 是否已被占用";
+            message = "无法绑定配置中心监听地址，请检查 server.port 是否已被占用";
         } catch (PlaceholderResolutionException e) {
-            message = "配置中心启动属性存在无法解析的占位符, 请检查配置引用及其默认值";
+            message = "配置中心启动属性存在无法解析的占位符，请检查配置引用及其默认值";
         } catch (ConversionException e) {
-            message = "配置中心启动属性的值无法转换, 请检查与 Spring 关联的配置项类型";
+            message = "配置中心启动属性的值无法转换，请检查与 Spring 关联的配置项类型";
         } catch (IOException | RuntimeException e) {
             log.error("启动独立配置中心失败", e);
             message = null;

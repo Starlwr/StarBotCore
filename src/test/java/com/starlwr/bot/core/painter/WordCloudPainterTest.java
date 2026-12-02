@@ -76,7 +76,7 @@ public class WordCloudPainterTest {
 
         long start = System.nanoTime();
         BufferedImage image = WordCloudPainter.renderWordCloud(words, WIDTH, HEIGHT, FONT, LIMIT).orElseThrow();
-        System.out.println("词云绘制耗时: " + (System.nanoTime() - start) / 1_000_000 + " 毫秒, 词条数量: " + words.size());
+        System.out.println("词云绘制耗时：" + (System.nanoTime() - start) / 1_000_000 + " 毫秒，词条数量：" + words.size());
         assertNotNull(image);
         assertEquals(WIDTH, image.getWidth());
         assertEquals(HEIGHT, image.getHeight());
@@ -251,7 +251,7 @@ public class WordCloudPainterTest {
             try {
                 return Font.createFont(Font.TRUETYPE_FONT, path.toFile()).deriveFont(Font.PLAIN, 25f);
             } catch (Exception e) {
-                System.out.println("加载内置字体失败, 回退至系统字体: " + e.getMessage());
+                System.out.println("加载内置字体失败，回退至系统字体：" + e.getMessage());
             }
         }
         return new Font(Font.SANS_SERIF, Font.PLAIN, 25);
@@ -337,6 +337,6 @@ public class WordCloudPainterTest {
         Files.createDirectories(directory);
         Path file = directory.resolve(name);
         ImageIO.write(image, "png", file.toFile());
-        System.out.println("已生成图表: " + file.toAbsolutePath());
+        System.out.println("已生成图表：" + file.toAbsolutePath());
     }
 }

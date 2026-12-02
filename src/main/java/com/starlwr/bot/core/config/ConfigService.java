@@ -191,7 +191,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
                 formatError = e.getMessage();
             } catch (IOException e) {
                 if (!editing) {
-                    throw new UncheckedIOException("无法读取配置文件 " + this.path + ": " + e.getMessage(), e);
+                    throw new UncheckedIOException("无法读取配置文件 " + this.path + "：" + e.getMessage(), e);
                 }
                 document = new LinkedHashMap<>();
             }
@@ -224,7 +224,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
             initializeMetaDefaults();
         } catch (IOException e) {
             closeResources();
-            throw new UncheckedIOException("无法监听配置文件 " + this.path + ": " + e.getMessage(), e);
+            throw new UncheckedIOException("无法监听配置文件 " + this.path + "：" + e.getMessage(), e);
         } catch (RuntimeException | Error e) {
             closeResources();
             throw e;
@@ -445,7 +445,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
                     Files.writeString(path, formatted, StandardCharsets.UTF_8);
                 }
             } catch (IOException e) {
-                throw new IllegalStateException("无法保存配置文件 " + path + ", 请检查文件权限", e);
+                throw new IllegalStateException("无法保存配置文件 " + path + "，请检查文件权限", e);
             }
         }
 
@@ -537,7 +537,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
                 return;
             } catch (RuntimeException e) {
                 if (attempt == 3) {
-                    log.warn("配置文件未能重载, 继续使用上一次有效配置, 请检查文件权限, JSON 格式和配置类型: {}", path);
+                    log.warn("配置文件未能重载，继续使用上一次有效配置，请检查文件权限，JSON 格式和配置类型：{}", path);
                     return;
                 }
                 try {
@@ -561,7 +561,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
             try {
                 loaded = readDocument(true);
             } catch (IOException | RuntimeException e) {
-                throw new IllegalStateException("无法重载配置文件 " + path + ", 请检查文件权限, JSON 格式和配置类型");
+                throw new IllegalStateException("无法重载配置文件 " + path + "，请检查文件权限，JSON 格式和配置类型");
             }
             if (loaded.equals(document)) {
                 return;
@@ -617,11 +617,11 @@ public class ConfigService implements ApplicationEventPublisherAware {
             try {
                 Files.writeString(path, JSON.toJSONString(original, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteNulls), StandardCharsets.UTF_8);
             } catch (IOException e) {
-                throw new UncheckedIOException("无法清空无效的配置中心访问密码, 请检查 " + path + " 的权限", e);
+                throw new UncheckedIOException("无法清空无效的配置中心访问密码，请检查 " + path + " 的权限", e);
             }
             put(loaded, ConfigPasswordUtil.PASSWORD_PATH, "");
             passwordReset = true;
-            log.warn("配置中心访问密码格式无效, 已清空. 未设置固定密码时, 启动会生成随机密码");
+            log.warn("配置中心访问密码格式无效，已清空。未设置固定密码时，启动会生成随机密码");
         }
 
         // 处理清空即恢复默认的字段，保留冲突项的明确选择

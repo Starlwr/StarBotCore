@@ -179,7 +179,7 @@ public class ConfigValidationService {
                             addIssue(errors, declaration, path, getString(rule, "message", label + "未通过 " + name + " 校验"));
                         }
                     } catch (RuntimeException e) {
-                        addIssue(errors, declaration, path, label + "无法执行 " + name + " 校验, 请检查值和规则参数");
+                        addIssue(errors, declaration, path, label + "无法执行 " + name + " 校验，请检查值和规则参数");
                     }
                 }
             }
@@ -190,7 +190,7 @@ public class ConfigValidationService {
             return;
         }
         if (deferred) {
-            addIssue(warnings, declaration, path, "Spring 占位符按原文保存, 具体值需要在正常启动时验证");
+            addIssue(warnings, declaration, path, "Spring 占位符按原文保存，具体值需要在正常启动时验证");
             return;
         }
 
@@ -236,7 +236,7 @@ public class ConfigValidationService {
         JSONObject optionsFrom = field.getJSONObject("optionsFrom");
         if (options == null && optionsFrom != null && optionsFrom.getBooleanValue("enforce")
                 && !matchesDynamicOption(value, optionsFrom, context)) {
-            addIssue(errors, declaration, path, "\"" + label + "\" 的当前选项已不可用, 请重新选择");
+            addIssue(errors, declaration, path, "“" + label + "”的当前选项已不可用，请重新选择");
         }
         if (field.containsKey("format") && !ConfigRules.isValidFormat(value, field.getString("format"))) {
             addIssue(errors, declaration, path, label + "格式不正确");

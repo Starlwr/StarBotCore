@@ -80,7 +80,7 @@ public class ChartPainterTest {
             try {
                 return Font.createFont(Font.TRUETYPE_FONT, path.toFile()).deriveFont(Font.PLAIN, 25f);
             } catch (Exception e) {
-                System.out.println("加载内置字体失败, 回退至系统字体: " + e.getMessage());
+                System.out.println("加载内置字体失败，回退至系统字体：" + e.getMessage());
             }
         }
         return new Font(Font.SANS_SERIF, Font.PLAIN, 25);
@@ -318,7 +318,7 @@ public class ChartPainterTest {
 
         List<ChartPainter.LinePoint> samples = new ArrayList<>();
         // 各时间点的盈亏数值，正负大幅波动且分布不均匀
-        samples.add(new ChartPainter.LinePoint(start + 1 * 60 * 1000, 30.0));
+        samples.add(new ChartPainter.LinePoint(start + 60 * 1000, 30.0));
         samples.add(new ChartPainter.LinePoint(start + 8 * 60 * 1000, -12.0));
         samples.add(new ChartPainter.LinePoint(start + 15 * 60 * 1000, 85.0));
         samples.add(new ChartPainter.LinePoint(start + 30 * 60 * 1000, -40.0));
@@ -347,7 +347,7 @@ public class ChartPainterTest {
 
         List<ChartPainter.LinePoint> samples = new ArrayList<>();
         // 各时间点的盈亏数值，正负大幅波动且分布不均匀
-        samples.add(new ChartPainter.LinePoint(start + 1 * 60 * 1000, 30.0));
+        samples.add(new ChartPainter.LinePoint(start + 60 * 1000, 30.0));
         samples.add(new ChartPainter.LinePoint(start + 8 * 60 * 1000, -50.0));
         samples.add(new ChartPainter.LinePoint(start + 15 * 60 * 1000, 85.0));
         samples.add(new ChartPainter.LinePoint(start + 30 * 60 * 1000, -40.0));
@@ -588,6 +588,7 @@ public class ChartPainterTest {
 
         List<Point2D.Double> points = ReflectionTestUtils.invokeMethod(ChartPainter.class, "buildRawPoints", samples, 0L, 100L, true);
 
+        assertNotNull(points);
         assertEquals(List.of(0.0, 0.1, 0.3, 0.0), points.stream().map(Point2D.Double::getY).toList());
     }
 
@@ -712,7 +713,7 @@ public class ChartPainterTest {
         Files.createDirectories(directory);
         Path file = directory.resolve(name);
         ImageIO.write(image, "png", file.toFile());
-        System.out.println("已生成图表: " + file.toAbsolutePath());
+        System.out.println("已生成图表：" + file.toAbsolutePath());
     }
 
     /**
