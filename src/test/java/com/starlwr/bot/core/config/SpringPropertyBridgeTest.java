@@ -3,6 +3,7 @@ package com.starlwr.bot.core.config;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
+import com.starlwr.bot.core.plugin.StarBotPluginPreparation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,7 +62,7 @@ class SpringPropertyBridgeTest {
                   "type":"object","fields":[{"key":"b","type":"string"}]}}},
                 {"key":"example.nested-maps","type":"array","suggestedValue":null,"items":{"type":"map","values":{
                   "type":"map","values":{"type":"string"}}}}
-                """) : new SpringPropertyBridge(new ConfigMetaRegistry(directory.resolve("plugins")));
+                """) : new SpringPropertyBridge(new ConfigMetaRegistry(List.of(), Map.of(), Map.of()));
 
         // 准备包含嵌套对象、普通键和带点号键的高级配置
         JSONObject advanced = JSON.parseObject("""
@@ -153,7 +154,7 @@ class SpringPropertyBridgeTest {
      * @return 已加载测试配置元数据的 Spring 属性桥接器
      */
     private SpringPropertyBridge bridge(String fields) throws Exception {
-        // 将插件信息和配置元数据写入测试插件 JAR
+        // 将插件信息和配置元数据写入测试插件文件
         Path plugins = Files.createDirectories(directory.resolve("plugins"));
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugins.resolve("spring-properties.jar")))) {
             entry(jar, "plugin.json", """
@@ -166,15 +167,17 @@ class SpringPropertyBridgeTest {
         }
 
         // 确认配置元数据加载成功，再创建桥接器
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
-        assertThat(registry.hasMetaErrors()).isFalse();
-        return new SpringPropertyBridge(registry);
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory)) {
+            ConfigMetaRegistry registry = new ConfigMetaRegistry(preparation.getPluginMetadata(), Map.of(), Map.of());
+            assertThat(registry.hasMetaErrors()).isFalse();
+            return new SpringPropertyBridge(registry);
+        }
     }
 
     /**
-     * 将文本写入测试插件 JAR 中的指定条目
-     * @param jar 测试插件 JAR 输出流
-     * @param path 条目在 JAR 中的路径
+     * 将文本写入测试插件文件中的指定条目
+     * @param jar 测试插件文件输出流
+     * @param path 条目在插件中的路径
      * @param content 条目的文本内容
      */
     private static void entry(JarOutputStream jar, String path, String content) throws Exception {

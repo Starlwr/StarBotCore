@@ -4,11 +4,16 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
+import com.starlwr.bot.core.config.validation.ConfigValueUtil;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
+import org.springframework.boot.support.SpringApplicationJsonEnvironmentPostProcessor;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.SimpleCommandLinePropertySource;
+import org.springframework.core.env.StandardEnvironment;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,8 +24,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import static com.starlwr.bot.core.config.validation.ConfigValueUtil.appendPath;
 
 /**
  * Spring 属性桥接器
@@ -61,16 +64,31 @@ public final class SpringPropertyBridge {
      */
     private final Map<String, List<String>> declaredPaths = new LinkedHashMap<>();
 
+    /**
+     * 启用模块的 Spring 属性键集合
+     */
+    private final Set<String> activeKeys;
+
+    /**
+     * 停用插件的高级配置键集合
+     */
+    private final Set<String> disabledKeys;
+
     public SpringPropertyBridge(ConfigMetaRegistry registry) {
+        disabledKeys = registry.getDisabledAdvancedKeys();
+        activeKeys = new HashSet<>(registry.getSpringBindings().keySet());
         // 收集类型没有冲突的高级配置声明
         Map<String, List<String>> pathsByKey = new LinkedHashMap<>();
         for (ConfigMetaRegistry.Declaration declaration : registry.getDeclarations()) {
             List<Object> path = declaration.getPath();
             JSONObject field = declaration.getField();
-            if ("advanced".equals(path.get(0)) && !field.getBooleanValue("conflicted")) {
+            if ("advanced".equals(path.get(0))) {
                 String key = field.getString("key");
-                fieldMetaByKey.putIfAbsent(key, field);
-                pathsByKey.putIfAbsent(key, path.stream().map(Object::toString).toList());
+                activeKeys.add(key);
+                if (!field.getBooleanValue("conflicted")) {
+                    fieldMetaByKey.putIfAbsent(key, field);
+                    pathsByKey.putIfAbsent(key, path.stream().map(Object::toString).toList());
+                }
             }
         }
         // 记录展开配置时需要参考类型的键
@@ -116,7 +134,7 @@ public final class SpringPropertyBridge {
          * @return 包含重复属性及两处原始路径的错误消息
          */
         public String message() {
-            return "Spring 属性 " + key + " 重复配置：" + JSON.toJSONString(first) + " 与 " + JSON.toJSONString(second);
+            return "存在重复配置的 Spring 属性 " + key + "：" + JSON.toJSONString(first) + " 与 " + JSON.toJSONString(second);
         }
     }
 
@@ -168,6 +186,20 @@ public final class SpringPropertyBridge {
          */
         private final boolean bracketed;
 
+    }
+
+    /**
+     * 根据启动参数和配置文件中的 Spring 属性创建启动环境
+     * @param args 启动参数
+     * @param properties 配置文件提供的 Spring 属性映射
+     * @return 启动环境
+     */
+    public static StandardEnvironment startupEnvironment(String[] args, Map<String, Object> properties) {
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new SimpleCommandLinePropertySource(args));
+        environment.getPropertySources().addLast(new MapPropertySource("defaultProperties", properties));
+        new SpringApplicationJsonEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+        return environment;
     }
 
     /**
@@ -353,7 +385,31 @@ public final class SpringPropertyBridge {
                 flatten(key, value, fieldMetaByKey.get(key), List.of("advanced", key), properties);
             });
         }
+        if (CollectionUtils.isNotEmpty(disabledKeys)) {
+            properties.removeIf(property -> isDisabledProperty(property.getName()));
+        }
         return properties;
+    }
+
+    /**
+     * 检查属性是否仅由停用插件声明
+     * @param name 属性名称
+     * @return 是否跳过该属性
+     */
+    private boolean isDisabledProperty(String name) {
+        String key = identity(name);
+        return disabledKeys.stream().anyMatch(root -> containsProperty(root, key))
+                && activeKeys.stream().noneMatch(root -> containsProperty(root, key));
+    }
+
+    /**
+     * 检查属性是否与声明相同或位于声明之下
+     * @param root 声明的属性名称
+     * @param key 当前属性名称
+     * @return 是否属于该声明
+     */
+    private boolean containsProperty(String root, String key) {
+        return key.equals(root) || key.startsWith(root + ".") || key.startsWith(root + "[");
     }
 
     /**
@@ -435,12 +491,12 @@ public final class SpringPropertyBridge {
                 String child = name.toString();
                 JSONObject definition = isMap ? mapValue(fieldMeta, child) : field(fieldMeta, child);
                 String suffix = isMap || !SIMPLE_KEY.matcher(child).matches() ? "[" + child + "]" : "." + child;
-                flatten(key + suffix, item, definition, appendPath(path, child), target);
+                flatten(key + suffix, item, definition, ConfigValueUtil.appendPath(path, child), target);
             });
         } else if (value instanceof List<?> list && CollectionUtils.isNotEmpty(list)) {
             JSONObject items = hasType(fieldMeta, "array") ? fieldMeta.getJSONObject("items") : null;
             for (int index = 0; index < list.size(); index++) {
-                flatten(key + "[" + index + "]", list.get(index), items, appendPath(path, index), target);
+                flatten(key + "[" + index + "]", list.get(index), items, ConfigValueUtil.appendPath(path, index), target);
             }
         } else {
             target.add(new Property(key, value, List.copyOf(path)));

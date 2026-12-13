@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.starlwr.bot.core.config.ConfigException;
+import com.starlwr.bot.core.config.ConfigService;
+import com.starlwr.bot.core.config.SpringPropertyBridge;
 import com.starlwr.bot.core.config.security.ConfigPasswordUtil;
 import com.starlwr.bot.core.config.service.ConfigActionService;
 import com.starlwr.bot.core.config.service.ConfigEditService;
@@ -12,6 +14,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -177,7 +180,7 @@ public class ConfigWebEndpoint implements DisposableBean {
     }
 
     @Override
-    public void destroy() throws IOException {
+    public void destroy() {
         actions.close();
     }
 
@@ -190,6 +193,30 @@ public class ConfigWebEndpoint implements DisposableBean {
     public void onApplicationReadyEvent(ApplicationReadyEvent event) {
         Environment environment = event.getApplicationContext().getEnvironment();
         printAccessInfo(environment.getProperty("server.address", "0.0.0.0"), environment.getProperty("local.server.port", Integer.class, 7827));
+    }
+
+    /**
+     * 创建配置中心请求处理器和登录凭据
+     * @param configService 配置管理服务
+     * @param beanFactory Bean 工厂，独立模式为 null
+     * @param classLoader 配置动作类加载器
+     * @return 配置中心请求处理器
+     */
+    public static ConfigWebEndpoint create(ConfigService configService, BeanFactory beanFactory, ClassLoader classLoader) {
+        // 根据配置准备登录凭据和提示
+        String configured = configService.get("starbot.core.config-center.password", String.class);
+        boolean randomPassword = StringUtils.isBlank(configured);
+        String token = randomPassword ? generateRandomPassword() : configured;
+        String loginNotice = randomPassword ? (configService.isPasswordReset()
+                ? "访问密码已重置，请使用 StarBot 控制台中的随机密码登录"
+                : "当前使用随机访问密码，请查看 StarBot 控制台中的登录密码") : "";
+
+        // 创建配置编辑服务和动作服务
+        ConfigMetaRegistry registry = configService.getRegistry();
+        SpringPropertyBridge springPropertyBridge = configService.getSpringPropertyBridge();
+        return new ConfigWebEndpoint(registry, new ConfigEditService(configService, springPropertyBridge),
+                new ConfigActionService(registry, springPropertyBridge, beanFactory, classLoader),
+                token, randomPassword, beanFactory != null, loginNotice);
     }
 
     /**
@@ -234,7 +261,8 @@ public class ConfigWebEndpoint implements DisposableBean {
                     result = path.startsWith("/config/api/action-status/") ? actions.getStatus(path.substring("/config/api/action-status/".length())) : switch (path) {
                         case "/config/api/bootstrap" -> JSONObject.of("meta", registry.getMeta(), "diagnostics", registry.getDiagnostics(),
                                 "springPaths", registry.getSpringBindings().values(), "accessPasswordPath", ConfigPasswordUtil.PASSWORD_PATH,
-                                "beanActionsAvailable", actions.supportsBeanActions(), "document", editService.read());
+                                "beanActionsAvailable", actions.supportsBeanActions(), "unavailableActions", actions.getUnavailableActions(),
+                                "document", editService.read());
                         case "/config/api/document" -> editService.read();
                         default -> throw new ConfigException(404, "接口不存在");
                     };
@@ -245,7 +273,7 @@ public class ConfigWebEndpoint implements DisposableBean {
                         content = input.readNBytes(MAX_BYTES + 1);
                     }
                     if (content.length > MAX_BYTES) {
-                        throw new ConfigException(413, "请求超过 16 MiB");
+                        throw new ConfigException(413, "请求超过 16 MB");
                     }
                     JSONObject request;
                     try {
@@ -316,6 +344,20 @@ public class ConfigWebEndpoint implements DisposableBean {
         } catch (RuntimeException e) {
             return createJsonResponse(500, JSONObject.of("message", "配置操作失败，请检查配置内容"));
         }
+    }
+
+    /**
+     * 生成由字母和数字组成的随机访问密码
+     * @return 随机访问密码
+     */
+    private static String generateRandomPassword() {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder password = new StringBuilder(32);
+        for (int index = 0; index < 32; index++) {
+            password.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        }
+        return password.toString();
     }
 
     /**

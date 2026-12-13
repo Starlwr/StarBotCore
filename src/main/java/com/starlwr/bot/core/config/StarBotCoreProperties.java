@@ -2,6 +2,7 @@ package com.starlwr.bot.core.config;
 
 import ch.qos.logback.classic.Level;
 import com.starlwr.bot.core.ai.AiModel;
+import com.starlwr.bot.core.bootstrap.StarBotLibraryDownloader;
 import com.starlwr.bot.core.command.CommandPermission;
 import com.starlwr.bot.core.message.Sender;
 import com.starlwr.bot.core.painter.TextWithStyle;
@@ -246,14 +247,9 @@ public class StarBotCoreProperties {
     @Setter
     public static class Plugin {
         /**
-         * 是否自动下载插件依赖，可使用 --skip-download-dependency 命令行参数临时跳过自动下载
-         */
-        private boolean autoDownloadDependency = true;
-
-        /**
          * 下载插件依赖时使用的 Maven 仓库列表
          */
-        private List<String> mavenBaseUrls = new ArrayList<>(Arrays.asList("https://maven.aliyun.com/repository/public", "https://repo1.maven.org/maven2"));
+        private List<String> mavenBaseUrls = new ArrayList<>(StarBotLibraryDownloader.DEFAULT_REPOSITORIES);
     }
 
     /**
@@ -369,7 +365,7 @@ public class StarBotCoreProperties {
         /**
          * JSON 文件路径，仅使用 JSON 数据源时生效
          */
-        private String jsonPath = "datasource.json";
+        private String jsonPath = "data/datasource.json";
 
         /**
          * JSON 文件发生变化时是否自动重载，仅使用 JSON 数据源时生效

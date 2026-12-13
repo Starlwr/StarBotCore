@@ -102,6 +102,22 @@
             <version>2.0.56</version>
         </dependency>
         <dependency>
+            <groupId>org.apache.maven</groupId>
+            <artifactId>maven-artifact</artifactId>
+            <version>3.10.2</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jline</groupId>
+            <artifactId>jline-reader</artifactId>
+            <version>4.7.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jline</groupId>
+            <artifactId>jline-terminal-jni</artifactId>
+            <version>4.7.1</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>
             <version>3.2.0</version>
@@ -139,6 +155,20 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>com/starlwr/bot/core/bootstrap/StarBotRuntimeManifestGenerator*.class</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
     <profiles>
         <profile>
             <id>package</id>
@@ -153,6 +183,7 @@
                         <artifactId>spring-boot-maven-plugin</artifactId>
                         <configuration>
                             <layout>ZIP</layout>
+                            <mainClass>com.starlwr.bot.core.StarBotCoreApplication</mainClass>
                             <additionalProperties>
                                 <version>${project.version}</version>
                             </additionalProperties>
@@ -165,8 +196,8 @@
                         </configuration>
                         <executions>
                             <execution>
+                                <id>build-info</id>
                                 <goals>
-                                    <goal>repackage</goal>
                                     <goal>build-info</goal>
                                 </goals>
                             </execution>
@@ -174,23 +205,76 @@
                     </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-jar-plugin</artifactId>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-dependency-plugin</artifactId>
                         <executions>
                             <execution>
                                 <id>copy-dependencies</id>
-                                <phase>package</phase>
+                                <phase>prepare-package</phase>
                                 <goals>
                                     <goal>copy-dependencies</goal>
                                 </goals>
                                 <configuration>
                                     <includeScope>runtime</includeScope>
-                                    <stripVersion>false</stripVersion>
-                                    <excludeTransitive>false</excludeTransitive>
-                                    <outputDirectory>${project.build.directory}/lib/</outputDirectory>
+                                    <includeTypes>jar</includeTypes>
+                                    <useRepositoryLayout>true</useRepositoryLayout>
+                                    <outputDirectory>${project.build.directory}/runtime-libraries</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <id>prepare-runtime-libraries</id>
+                                <phase>process-classes</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <delete dir="${project.build.directory}/runtime-libraries"/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>package-launcher</id>
+                                <phase>package</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <delete dir="${project.build.directory}/launcher"/>
+                                        <unzip dest="${project.build.directory}/launcher">
+                                            <fileset dir="${project.build.directory}/runtime-libraries/org/jline"
+                                                     includes="jline-native/*/*.jar,jline-terminal/*/*.jar,jline-terminal-jni/*/*.jar"/>
+                                            <patternset includes="org/jline/**,META-INF/jline/**,META-INF/maven/org.jline/**"/>
+                                        </unzip>
+                                        <copy todir="${project.build.directory}/launcher">
+                                            <fileset dir="${project.build.outputDirectory}">
+                                                <include name="com/starlwr/bot/core/bootstrap/**"/>
+                                                <include name="com/starlwr/bot/core/console/StarBotTerminalSupport.class"/>
+                                                <include name="banner.txt"/>
+                                                <exclude name="com/starlwr/bot/core/bootstrap/StarBotRuntimeManifestGenerator*.class"/>
+                                            </fileset>
+                                        </copy>
+                                        <exec executable="${java.home}/bin/java" failonerror="true">
+                                            <arg value="--class-path"/>
+                                            <arg value="${project.build.outputDirectory}"/>
+                                            <arg value="com.starlwr.bot.core.bootstrap.StarBotRuntimeManifestGenerator"/>
+                                            <arg value="${project.build.directory}/runtime-libraries"/>
+                                            <arg value="${project.build.directory}/launcher/META-INF/starbot-runtime-libraries.tsv"/>
+                                        </exec>
+                                        <exec executable="${java.home}/bin/jar" failonerror="true">
+                                            <arg value="--update"/>
+                                            <arg value="--file"/>
+                                            <arg value="${project.build.directory}/${project.build.finalName}.jar"/>
+                                            <arg value="--main-class"/>
+                                            <arg value="com.starlwr.bot.core.bootstrap.StarBotBootstrap"/>
+                                            <arg value="-C"/>
+                                            <arg value="${project.build.directory}/launcher"/>
+                                            <arg value="."/>
+                                        </exec>
+                                    </target>
                                 </configuration>
                             </execution>
                         </executions>
@@ -211,8 +295,41 @@
                         </excludes>
                     </resource>
                 </resources>
+                <testResources>
+                    <testResource>
+                        <directory>src/test/resources</directory>
+                    </testResource>
+                    <testResource>
+                        <directory>src/main/resources</directory>
+                        <includes>
+                            <include>banner.txt</include>
+                        </includes>
+                    </testResource>
+                </testResources>
                 <finalName>StarBotCore</finalName>
                 <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>repackage</id>
+                                <configuration>
+                                    <skip>true</skip>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>test-build-info</id>
+                                <phase>generate-test-resources</phase>
+                                <goals>
+                                    <goal>build-info</goal>
+                                </goals>
+                                <configuration>
+                                    <outputFile>${project.build.testOutputDirectory}/META-INF/build-info.properties</outputFile>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>

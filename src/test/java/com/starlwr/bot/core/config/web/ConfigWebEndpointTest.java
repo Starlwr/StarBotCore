@@ -65,7 +65,7 @@ class ConfigWebEndpointTest {
      */
     @BeforeEach
     void setUp() throws IOException {
-        registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        registry = new ConfigMetaRegistry(List.of(), Map.of(), Map.of());
         springPropertyBridge = new SpringPropertyBridge(registry);
         accessLogs.start();
         endpointLogger.addAppender(accessLogs);
@@ -85,7 +85,7 @@ class ConfigWebEndpointTest {
      * @param output 捕获的控制台输出
      */
     @Test
-    void doesNotPrintFixedPassword(CapturedOutput output) throws IOException {
+    void doesNotPrintFixedPassword(CapturedOutput output) {
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         String token = "12345678";
         ConfigWebEndpoint endpoint = createEndpoint(config, token, false, true, "");
@@ -168,8 +168,9 @@ class ConfigWebEndpointTest {
                     () -> new ByteArrayInputStream(new byte[0]));
             assertThat(bootstrap.getStatus()).isEqualTo(200);
             JSONObject payload = JSONObject.parseObject(new String(bootstrap.getBody(), StandardCharsets.UTF_8));
-            assertThat(payload).containsOnlyKeys("meta", "diagnostics", "springPaths", "accessPasswordPath", "beanActionsAvailable", "document");
+            assertThat(payload).containsOnlyKeys("meta", "diagnostics", "springPaths", "accessPasswordPath", "beanActionsAvailable", "unavailableActions", "document");
             assertThat(payload).containsEntry("beanActionsAvailable", false);
+            assertThat(payload.getJSONArray("unavailableActions")).isEmpty();
             assertThat(payload.getJSONArray("accessPasswordPath")).containsExactly("starbot", "core", "config-center", "password");
             assertThat(payload.getJSONArray("springPaths")).contains(List.of("starbot", "core", "mail", "enabled"));
             assertThat(payload.getJSONArray("meta").getJSONObject(0).getString("id")).isEqualTo("core");
@@ -218,10 +219,10 @@ class ConfigWebEndpointTest {
     }
 
     /**
-     * 允许预览 UTF-8 字节数超过 2 MiB 的配置原文
+     * 允许预览 UTF-8 字节数超过 2 MB 的配置原文
      */
     @Test
-    void previewsConfigurationLargerThanTwoMebibytes() throws Exception {
+    void previewsConfigurationLargerThanTwoMebibytes() {
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         String token = "A7!ActualPassword#29";
         ConfigWebEndpoint endpoint = createEndpoint(config, token, false, true, "");
@@ -242,7 +243,7 @@ class ConfigWebEndpointTest {
      * @param output 捕获的控制台输出
      */
     @Test
-    void displaysResetNoticeWithoutPrintingPasswordAgain(CapturedOutput output) throws Exception {
+    void displaysResetNoticeWithoutPrintingPasswordAgain(CapturedOutput output) {
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         String token = "GeneratedOnlyInConsole";
         ConfigWebEndpoint endpoint = createEndpoint(config, token, true, false,
@@ -268,7 +269,7 @@ class ConfigWebEndpointTest {
      * 固定密码隐藏登录提示，随机密码通过提示框说明获取位置
      */
     @Test
-    void showsPasswordNoticeOnlyForRandomCredentials() throws Exception {
+    void showsPasswordNoticeOnlyForRandomCredentials() {
         for (String notice : List.of("", "当前使用随机访问密码，请查看 StarBot 控制台中的登录密码")) {
             ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
             ConfigWebEndpoint endpoint = createEndpoint(config, "OnlyInConsole", !notice.isEmpty(), false, notice);
@@ -299,6 +300,7 @@ class ConfigWebEndpointTest {
     private ConfigWebEndpoint createEndpoint(ConfigService config, String token, boolean randomPassword,
                                              boolean printPasswordOnPage, String loginNotice) {
         return new ConfigWebEndpoint(registry, new ConfigEditService(config, springPropertyBridge),
-                new ConfigActionService(registry, springPropertyBridge), token, randomPassword, printPasswordOnPage, loginNotice);
+                new ConfigActionService(registry, springPropertyBridge, null, getClass().getClassLoader()),
+                token, randomPassword, printPasswordOnPage, loginNotice);
     }
 }

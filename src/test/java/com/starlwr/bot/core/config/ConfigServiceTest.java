@@ -11,6 +11,7 @@ import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
 import com.starlwr.bot.core.event.config.StarBotConfigChangedEvent;
 import com.starlwr.bot.core.event.listener.StarBotEventListener;
 import com.starlwr.bot.core.message.Sender;
+import com.starlwr.bot.core.plugin.StarBotPluginPreparation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,6 +23,8 @@ import org.springframework.core.env.StandardEnvironment;
 import java.awt.Color;
 import java.awt.Font;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -56,7 +59,7 @@ class ConfigServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        registry = new ConfigMetaRegistry(List.of(), Map.of(), Map.of());
         springPropertyBridge = new SpringPropertyBridge(registry);
     }
 
@@ -101,7 +104,10 @@ class ConfigServiceTest {
             assertThat(size.get("default")).isEqualTo(0);
             JSONObject maven = service.config.getRegistry().getDeclarations().stream()
                     .filter(item -> item.getPath().equals(List.of("starbot", "core", "plugin", "maven-base-urls"))).findFirst().orElseThrow().getField();
-            assertThat(maven.getJSONArray("default")).containsExactly("https://maven.aliyun.com/repository/public", "https://repo1.maven.org/maven2");
+            assertThat(maven.getJSONArray("default")).containsExactly(
+                    "https://mirrors.tencent.com/nexus/repository/maven-public",
+                    "https://maven.aliyun.com/repository/public",
+                    "https://repo1.maven.org/maven2");
             assertThat(Files.readString(path)).isEqualTo(raw);
         }
     }
@@ -467,8 +473,8 @@ class ConfigServiceTest {
 
             Files.writeString(path, "{");
             await().atMost(timeout).untilAsserted(() -> assertThat(appender.list).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getFormattedMessage()).startsWith("配置文件未能重载").endsWith(path.toString());
+                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(event.getFormattedMessage()).startsWith("配置文件重载失败，将继续使用上一次有效配置，请检查文件：").endsWith(path.toString());
             }));
             assertThat(service.config.get(key)).isEqualTo("?");
 
@@ -550,7 +556,7 @@ class ConfigServiceTest {
         Path path = directory.resolve("config.json");
         Files.writeString(path, "{\"advanced\":{\"server.address\":\"\"}}");
         for (int startup = 0; startup < 2; startup++) {
-            ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+            ConfigMetaRegistry registry = createRegistry();
             SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
             try (Service service = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
                 assertThat(service.config.hasUnresolvedConflicts()).isFalse();
@@ -583,28 +589,36 @@ class ConfigServiceTest {
             }
         }
         Path path = directory.resolve("config.json");
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         String key = "starbot.map-test.connections";
         Map<String, String> renamed = Map.of("renamed", "primary", "backup", "secondary");
-        try (Service service = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
-            assertThat(service.config.get(key)).isEqualTo(Map.of("local", "primary", "backup", "secondary"));
-            service.config.set(key + ".extra", "extra");
-            assertThat(JSON.parseObject(read(path)).getJSONObject("starbot").getJSONObject("map-test").getJSONObject("connections"))
-                    .containsKeys("local", "backup", "extra");
-            service.config.set(key, renamed);
-            assertThat(JSON.parseObject(read(path)).getJSONObject("starbot").getJSONObject("map-test").get("connections"))
-                    .isEqualTo(renamed);
-            assertThat(service.config.getPendingPaths()).contains(List.of("starbot", "map-test", "connections", "local"));
-        }
-        try (Service restarted = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
-            assertThat(restarted.config.get(key)).isEqualTo(renamed);
-            assertThat(restarted.config.get(key + ".local")).isNull();
-            restarted.config.set(key, Map.of());
-        }
-        try (Service restarted = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
-            assertThat(restarted.config.get(key)).isEqualTo(Map.of());
-            assertThat(restarted.config.get(key + ".backup")).isNull();
+        try (URLClassLoader pluginClassLoader = new URLClassLoader(new URL[]{plugins.resolve("map-test.jar").toUri().toURL()},
+                getClass().getClassLoader())) {
+            try (Service service = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
+                assertThat(service.config.get(key)).isNull();
+                service.config.initializePluginDefaults(pluginClassLoader);
+                assertThat(service.config.get(key)).isEqualTo(Map.of("local", "primary", "backup", "secondary"));
+                service.config.set(key + ".extra", "extra");
+                assertThat(JSON.parseObject(read(path)).getJSONObject("starbot").getJSONObject("map-test").getJSONObject("connections"))
+                        .containsKeys("local", "backup", "extra");
+                service.config.set(key, renamed);
+                assertThat(JSON.parseObject(read(path)).getJSONObject("starbot").getJSONObject("map-test").get("connections"))
+                        .isEqualTo(renamed);
+                assertThat(service.config.getPendingPaths()).contains(List.of("starbot", "map-test", "connections", "local"));
+            }
+            assertThat(pluginClassLoader.findResource("plugin.json")).isNotNull();
+            try (Service restarted = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
+                restarted.config.initializePluginDefaults(pluginClassLoader);
+                assertThat(restarted.config.get(key)).isEqualTo(renamed);
+                assertThat(restarted.config.get(key + ".local")).isNull();
+                restarted.config.set(key, Map.of());
+            }
+            try (Service restarted = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
+                restarted.config.initializePluginDefaults(pluginClassLoader);
+                assertThat(restarted.config.get(key)).isEqualTo(Map.of());
+                assertThat(restarted.config.get(key + ".backup")).isNull();
+            }
         }
     }
 
@@ -646,6 +660,16 @@ class ConfigServiceTest {
     }
 
     /**
+     * 根据扫描的插件创建配置元数据注册表
+     * @return 配置元数据注册表
+     */
+    private ConfigMetaRegistry createRegistry() throws IOException {
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory)) {
+            return new ConfigMetaRegistry(preparation.getPluginMetadata(), Map.of(), Map.of());
+        }
+    }
+
+    /**
      * 读取测试配置文件内容
      * @param path 配置文件路径
      * @return 配置原文
@@ -664,9 +688,6 @@ class ConfigServiceTest {
      * @param config 配置管理服务
      */
     private record Service(Path path, ConfigService config) implements AutoCloseable {
-        /**
-         * 关闭配置服务并释放文件监听资源
-         */
         @Override
         public void close() {
             config.destroy();

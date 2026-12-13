@@ -3,7 +3,10 @@ package com.starlwr.bot.core.command;
 import com.alibaba.fastjson2.JSON;
 import com.starlwr.bot.core.config.StarBotCoreProperties;
 import com.starlwr.bot.core.message.PushTargetType;
+import com.starlwr.bot.core.plugin.PluginClassLoaderContext;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.event.ContextClosedEvent;
@@ -24,7 +27,7 @@ import java.util.function.Supplier;
  */
 @Slf4j
 @Service
-public class StarBotCommandService {
+public class StarBotCommandService implements BeanClassLoaderAware {
     private final ThreadPoolTaskExecutor executor;
 
     private final StarBotCoreProperties properties;
@@ -32,6 +35,8 @@ public class StarBotCommandService {
     private final StarBotCommandRegistry registry;
 
     private final StarBotCommandPolicy policy;
+
+    private ClassLoader classLoader;
 
     private volatile boolean running = true;
 
@@ -41,6 +46,11 @@ public class StarBotCommandService {
         this.properties = properties;
         this.registry = registry;
         this.policy = policy;
+    }
+
+    @Override
+    public void setBeanClassLoader(@NonNull ClassLoader classLoader) {
+        this.classLoader = classLoader;
     }
 
     /**
@@ -68,7 +78,11 @@ public class StarBotCommandService {
         }
 
         try {
-            executor.execute(() -> execute(messageSupplier, completion));
+            executor.execute(() -> {
+                try (PluginClassLoaderContext ignored = PluginClassLoaderContext.open(classLoader)) {
+                    execute(messageSupplier, completion);
+                }
+            });
         } catch (Exception e) {
             log.error("向命令线程池提交任务失败", e);
             completion.completeExceptionally(e);

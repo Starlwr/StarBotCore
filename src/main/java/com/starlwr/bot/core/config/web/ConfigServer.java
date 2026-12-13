@@ -1,7 +1,6 @@
 package com.starlwr.bot.core.config.web;
 
 import com.sun.net.httpserver.HttpServer;
-import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -13,7 +12,6 @@ import java.util.concurrent.TimeUnit;
 /**
  * 独立配置中心 HTTP 服务
  */
-@Slf4j
 public class ConfigServer {
     /**
      * 独立配置页面所用的 HTTP 服务
@@ -67,11 +65,7 @@ public class ConfigServer {
     public void stop() {
         server.stop(0);
         executor.shutdownNow();
-        try {
-            endpoint.destroy();
-        } catch (IOException e) {
-            log.warn("配置动作资源关闭失败", e);
-        }
+        endpoint.destroy();
     }
 
     /**

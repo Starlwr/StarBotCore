@@ -65,12 +65,20 @@
         };
     }
     function parseRawDocument(raw) {
+        const maxBytes = 16 * 1024 * 1024;
+        const content = raw.replace(/^\uFEFF/, '');
+        if (!content.trim()) {
+            throw new Error('配置文件不能为空');
+        }
+        if (raw.length > maxBytes || raw.length * 3 > maxBytes && new TextEncoder().encode(raw).length > maxBytes) {
+            throw new Error('配置文件不能超过 16 MB');
+        }
         let draft;
         try {
-            draft = JSON.parse(raw.replace(/^\uFEFF/, ''));
+            draft = JSON.parse(content);
         }
         catch {
-            throw new Error('JSON 格式错误，请检查引号，逗号和括号');
+            throw new Error('JSON 格式错误，请修正');
         }
         if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
             throw new Error('配置文件根节点必须是 JSON 对象');
@@ -180,7 +188,7 @@
         source.data = snapshot.data;
         const springPaths = source.springPaths || [];
         const meta = source.meta.map(moduleMeta => ({...moduleMeta, groups:(moduleMeta.groups || []).filter(g => (g.fields || []).length || (g.actions || []).length)}))
-            .filter(moduleMeta => moduleMeta.id === 'custom' || moduleMeta.groups.length)
+            .filter(moduleMeta => moduleMeta.id === 'custom' || moduleMeta.groups.length || moduleMeta.disabledReason)
             .sort((a, b) => {
                 const order = { core: -1, custom: 1 };
                 return (order[a.id] || 0) - (order[b.id] || 0) || a.title.localeCompare(b.title, 'en', { sensitivity: 'base', numeric: true });
@@ -195,6 +203,7 @@
         if (conflictGroups.length) {
             meta.unshift({id:'conflicts', title:'配置冲突', description:'插件对部分配置存在不同要求，请选择适合你的设置', groups:conflictGroups});
         }
+        const activeMeta = meta.filter(moduleMeta => !moduleMeta.disabledReason);
         let data = clone(source.data), baseline = clone(data), section = '', newKey = false;
         const isStoredAccessPassword = (path, value) => typeof value === 'string' && equal(path, source.accessPasswordPath)
             && (snapshot.accessPassword?.stored && value === get(baseline, path)
@@ -223,6 +232,7 @@
             eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="starbot-eye-slash" d="m3 3 18 18"/>'
         };
         const pid = p => JSON.stringify(p), pa = p => esc(pid(p)), icon = n => '<svg class="starbot-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (iconPaths[n] || iconPaths.plugin) + '</svg>';
+        const unavailableActions = new Map((source.unavailableActions || []).map(action => [pid([action.module, action.group, action.action]), action.reason]));
         const currentMeta = () => meta.find(moduleMeta => moduleMeta.id === active) || meta[0];
         const defaults = fields => Object.fromEntries((fields || []).filter(f => defaultValue(f) !== undefined).map(f => [f.key, normalizeString(defaultValue(f), f.type)]));
         const pathText = p => p.join('.');
@@ -394,7 +404,7 @@
             }
 
             actionData = mergeContext(snapshot.inherited, draft);
-            contextData = withDefaults(actionData, meta);
+            contextData = withDefaults(actionData, activeMeta);
             function visit(n, p, ds, keyDocument) {
                 if (n.conflicted) {
                     return;
@@ -461,7 +471,7 @@
                 if (n.options && !n.options.some(o => equal(o.value, v))) {
                     push('请选择有效的' + label);
                 }
-                if (!n.options && n.optionsFrom?.enforce && dynamicOptionValues(n.optionsFrom, context)?.every(candidate => !equal(candidate, v))) {
+                if (!n.options && n.optionsFrom && dynamicOptionValues(n.optionsFrom, context)?.every(candidate => !equal(candidate, v))) {
                     push('“' + label + '”的当前选项已不可用，请重新选择');
                 }
                 if (n.format && !formatCheck(v, n.format)) {
@@ -491,7 +501,7 @@
                 }
             }
             let currentTab, currentGroup;
-            for (const moduleMeta of meta) {
+            for (const moduleMeta of activeMeta) {
                 currentTab = moduleMeta.id;
                 for (const g of moduleMeta.groups) {
                     currentGroup = g.id;
@@ -590,9 +600,9 @@
         function renderDiagnosticSources(sources) {
             return '<ul>' + sources.map(source => {
                 const type = source.type ? [].concat(source.type).map(item => typeLabels[item] || item).join(' / ') : '';
-                const field = source.label ? ' · ' + esc(source.label) : '';
-                return '<li>' + esc(source.source) + field + ' · <code>' + esc(pathText(source.path)) + '</code>'
-                    + (type ? '（' + esc(type) + '）' : '') + (source.detail ? ' · ' + esc(source.detail) : '') + '</li>';
+                return '<li>' + esc(source.sourceFile || source.source) + '：<code>' + esc(pathText(source.path)) + '</code>'
+                    + (source.configurationClass ? ' 对应配置类 ' + esc(source.configurationClass) : '')
+                    + (type ? '（' + esc(type) + '）' : '') + (source.detail ? '，' + esc(source.detail) : '') + '</li>';
             }).join('') + '</ul>';
         }
         function renderConflicts() {
@@ -803,7 +813,7 @@
         }
         const claims = [], locations = [], mapPaths = [];
         function collect(n, p, tab, group) {
-            if ((Array.isArray(n.type) ? n.type : [n.type]).includes('map')) {
+            if (tab && (Array.isArray(n.type) ? n.type : [n.type]).includes('map')) {
                 mapPaths.push(p);
             }
             if (n.type === 'object') {
@@ -812,13 +822,15 @@
             }
             else {
                 claims.push(p);
-                locations.push({ path: p, tab, group });
+                if (tab) {
+                    locations.push({ path: p, tab, group });
+                }
             }
         }
         for (const moduleMeta of meta)
             for (const g of moduleMeta.groups || [])
                 for (const n of g.fields)
-                    collect(n, fieldPath(n, groupPath(moduleMeta, g)), moduleMeta.id, g.id);
+                    collect(n, fieldPath(n, groupPath(moduleMeta, g)), moduleMeta.disabledReason ? null : moduleMeta.id, g.id);
         for (const conflict of conflictDefinitions) {
             locations.push({path: conflict.path, tab: 'conflicts', group: conflictGroups.find(group => group.conflicts.includes(conflict)).id});
         }
@@ -876,9 +888,9 @@
                 + (action.description ? '<p class="starbot-muted starbot-action-description">' + esc(action.description) + '</p>' : '')
                 + '<p class="starbot-action-result" role="status" aria-live="polite"></p></div>').join('');
         }
-        function actionBlockReason(action) {
-            if (action.handlerBean && !source.beanActionsAvailable) {
-                return '此操作仅在 StarBot 正常运行时可用';
+        function actionBlockReason(key) {
+            if (unavailableActions.has(key)) {
+                return unavailableActions.get(key);
             }
             if (errors.length || rawIssue) {
                 return '请先修正页面中的配置错误，再执行此操作';
@@ -893,7 +905,7 @@
                 const key = wrapper.dataset.configAction, [module, groupId, actionId] = JSON.parse(key);
                 const moduleMeta = meta.find(item => item.id === module), group = moduleMeta.groups.find(item => item.id === groupId);
                 const action = group.actions.find(item => item.id === actionId);
-                const blocked = actionBlockReason(action);
+                const blocked = actionBlockReason(key);
                 const path = groupPath(moduleMeta, group), parent = get(contextData, path);
                 wrapper.hidden = !!action.visibleWhen && condition(action.visibleWhen, {parent, current:parent, document:contextData,
                     defaults:defaults(group.fields), parentPath:path, currentPath:path, springPaths}) !== true;
@@ -959,7 +971,7 @@
             const moduleMeta = meta.find(item => item.id === path[0]), group = moduleMeta.groups.find(item => item.id === path[1]);
             const action = group.actions.find(item => item.id === path[2]);
             validate();
-            const blocked = actionBlockReason(action);
+            const blocked = actionBlockReason(key);
             if (blocked) {
                 refresh();
                 toast(blocked, 'error');
@@ -1005,7 +1017,9 @@
                 section = moduleMeta.groups[0]?.id || '';
             }
             if (!tabs.children.length) {
-                tabs.innerHTML = meta.map(t => '<button type="button" id="starbot-tab-' + esc(t.id) + '" class="starbot-tab cursor-interaction" role="tab" aria-selected="' + (t.id === active) + '" aria-controls="starbot-editor" data-tab="' + esc(t.id) + '">' + icon(icons[t.id]) + ' ' + esc(t.title) + '</button>').join('');
+                tabs.innerHTML = meta.map(tab => `<button type="button" id="starbot-tab-${esc(tab.id)}"
+                    class="starbot-tab${tab.disabledReason ? '' : ' cursor-interaction'}" role="tab" aria-selected="${tab.id === active}"
+                    aria-controls="starbot-editor" data-tab="${esc(tab.id)}" ${tab.disabledReason ? 'disabled' : ''}>${icon(icons[tab.id])} ${esc(tab.title)}</button>`).join('');
             }
             for (const tab of tabs.querySelectorAll('[data-tab]')) {
                 tab.setAttribute('aria-selected', String(tab.dataset.tab === active));
@@ -1195,7 +1209,7 @@
                     return search(n.items, np.concat(p[np.length]));
                 }
             }
-            for (const moduleMeta of [...meta].sort((a, b) => Number(b.id === active) - Number(a.id === active)))
+            for (const moduleMeta of [...activeMeta].sort((a, b) => Number(b.id === active) - Number(a.id === active)))
                 for (const g of [...(moduleMeta.groups || [])].sort((a, b) => Number(b.id === section) - Number(a.id === section)))
                     for (const n of g.fields) {
                         const a = search(n, fieldPath(n, groupPath(moduleMeta, g)));
@@ -1494,7 +1508,7 @@
         root.addEventListener('click', async (e) => {
             const tab = e.target.closest('[data-tab]');
             if (tab) {
-                if (tab.dataset.tab === active) {
+                if (tab.disabled || tab.dataset.tab === active) {
                     return;
                 }
                 active = tab.dataset.tab;
@@ -1784,7 +1798,8 @@
             root.querySelector('#starbot-diagnostics').innerHTML = (source.diagnostics || []).filter(d => d.severity !== 'info' && !d.blocking)
                 .map(d => '<div class="starbot-diagnostic">' + (d.sources
                     ? '<strong>' + esc(d.title) + '</strong><p>' + esc(d.message) + '</p>' + renderDiagnosticSources(d.sources)
-                    : esc(d.source) + ' - ' + esc(pathText(d.path)) + '：' + esc(d.message)) + '</div>').join('');
+                    : d.phase ? esc(d.source) + ' ' + esc(d.message)
+                        : esc(d.source) + (d.path.length ? ' - ' + esc(pathText(d.path)) : '') + '：' + esc(d.message)) + '</div>').join('');
             if (snapshot.pendingPaths?.length) {
                 root.querySelector('#starbot-diagnostics').innerHTML += '<div class="starbot-pending-notice" role="status">' + restartBadge([]) + '<span>有 ' + snapshot.pendingPaths.length + ' 项已保存配置等待重启生效</span></div>';
             }

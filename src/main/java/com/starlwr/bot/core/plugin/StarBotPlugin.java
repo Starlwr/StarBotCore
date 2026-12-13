@@ -16,7 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 public class StarBotPlugin {
     /**
-     * 插件 Jar
+     * 插件文件
      */
     private File jarFile;
 

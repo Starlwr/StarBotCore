@@ -5,15 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.util.concurrent.TimeUnit;
-
-import static java.nio.file.StandardWatchEventKinds.ENTRY_CREATE;
-import static java.nio.file.StandardWatchEventKinds.ENTRY_DELETE;
-import static java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY;
-import static java.nio.file.StandardWatchEventKinds.OVERFLOW;
 
 /**
  * 文件变更监听器
@@ -37,7 +33,7 @@ public class FileChangeWatcher implements AutoCloseable {
         this.path = path.toAbsolutePath().normalize();
         watcher = this.path.getFileSystem().newWatchService();
         try {
-            this.path.getParent().register(watcher, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
+            this.path.getParent().register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY, StandardWatchEventKinds.ENTRY_DELETE);
         } catch (IOException | RuntimeException e) {
             try {
                 watcher.close();
@@ -121,7 +117,7 @@ public class FileChangeWatcher implements AutoCloseable {
     private boolean hasFileChange(WatchKey key) throws IOException {
         boolean changed = false;
         for (WatchEvent<?> event : key.pollEvents()) {
-            changed |= event.kind() == OVERFLOW || path.getFileName().equals(event.context());
+            changed |= event.kind() == StandardWatchEventKinds.OVERFLOW || path.getFileName().equals(event.context());
         }
         if (!key.reset()) {
             throw new IOException("文件所在目录的监听已失效");

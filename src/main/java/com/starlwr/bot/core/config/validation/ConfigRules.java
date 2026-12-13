@@ -19,8 +19,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.starlwr.bot.core.config.validation.ConfigValueUtil.*;
-
 /**
  * 配置条件与校验规则
  */
@@ -145,7 +143,7 @@ public final class ConfigRules {
             };
             List<Object> fullPath = new ArrayList<>(base);
             fullPath.addAll(path);
-            return isSpringPlaceholder(value, fullPath, springPaths);
+            return ConfigValueUtil.isSpringPlaceholder(value, fullPath, springPaths);
         }
     }
 
@@ -159,13 +157,13 @@ public final class ConfigRules {
     public static boolean compare(Object a, String op, Object b) {
         return switch (op) {
             // 比较相等时保留原类型，比较数字大小时使用十进制数值
-            case "=" -> isEqual(a, b);
-            case "!=" -> !isEqual(a, b);
+            case "=" -> ConfigValueUtil.isEqual(a, b);
+            case "!=" -> !ConfigValueUtil.isEqual(a, b);
             case ">", ">=", "<", "<=" -> {
                 if (!(a instanceof Number) || !(b instanceof Number)) {
                     yield false;
                 }
-                int result = toDecimal(a).compareTo(toDecimal(b));
+                int result = ConfigValueUtil.toDecimal(a).compareTo(ConfigValueUtil.toDecimal(b));
                 yield switch (op) {
                     case ">" -> result > 0;
                     case ">=" -> result >= 0;
@@ -175,19 +173,19 @@ public final class ConfigRules {
             }
 
             // 处理列表成员、文本包含及对象键判断
-            case "in" -> b instanceof List<?> list && list.stream().anyMatch(item -> isEqual(a, item));
+            case "in" -> b instanceof List<?> list && list.stream().anyMatch(item -> ConfigValueUtil.isEqual(a, item));
             case "!in" -> b instanceof List<?> && !compare(a, "in", b);
             case "contains" -> a instanceof String text && b instanceof String part ? text.contains(part)
-                    : a instanceof List<?> list && list.stream().anyMatch(item -> isEqual(item, b));
+                    : a instanceof List<?> list && list.stream().anyMatch(item -> ConfigValueUtil.isEqual(item, b));
             case "!contains" -> !compare(a, "contains", b);
             case "hasKey" -> a instanceof Map<?, ?> map && map.containsKey(b);
             case "!hasKey" -> !compare(a, "hasKey", b);
 
             // 区分未设置、空值和已设置的配置
-            case "exists" -> a != UNSET;
-            case "!exists" -> a == UNSET;
-            case "empty" -> isEmpty(a);
-            case "!empty" -> !isEmpty(a);
+            case "exists" -> a != ConfigValueUtil.UNSET;
+            case "!exists" -> a == ConfigValueUtil.UNSET;
+            case "empty" -> ConfigValueUtil.isEmpty(a);
+            case "!empty" -> !ConfigValueUtil.isEmpty(a);
 
             // 执行文本前后缀、受限正则和范围比较
             case "startsWith" -> a instanceof String text && b instanceof String part && text.startsWith(part);
@@ -236,11 +234,11 @@ public final class ConfigRules {
         }
 
         // 读取条件引用的值，父对象中未设置时尝试同级默认值
-        String scope = getString(condition, "scope", "parent");
+        String scope = ConfigValueUtil.getString(condition, "scope", "parent");
         List<?> path = condition.containsKey("path") ? condition.getJSONArray("path") : List.of();
-        Object value = getValue(context.scope(scope), path);
-        if (value == UNSET && "parent".equals(scope)) {
-            value = getValue(context.defaults, path);
+        Object value = ConfigValueUtil.getValue(context.scope(scope), path);
+        if (value == ConfigValueUtil.UNSET && "parent".equals(scope)) {
+            value = ConfigValueUtil.getValue(context.defaults, path);
         }
         if (context.defersPlaceholder(value, scope, path)) {
             return null;
@@ -248,8 +246,8 @@ public final class ConfigRules {
 
         // 条件要求比较长度时，先计算文本或集合的长度
         if ("size".equals(condition.getString("measure"))) {
-            int length = getSize(value);
-            value = length < 0 ? UNSET : length;
+            int length = ConfigValueUtil.getSize(value);
+            value = length < 0 ? ConfigValueUtil.UNSET : length;
         }
         return compare(value, condition.getString("op"), condition.get("value"));
     }
@@ -270,18 +268,18 @@ public final class ConfigRules {
         }
 
         // 读取规则引用的字段，暂时跳过未解析的占位符
-        String scope = getString(rule, "scope", "current");
+        String scope = ConfigValueUtil.getString(rule, "scope", "current");
         List<?> rulePath = rule.containsKey("path") ? rule.getJSONArray("path") : List.of();
-        Object rawTarget = getValue(context.scope(scope), rulePath);
-        Object target = rawTarget == UNSET && "parent".equals(scope) ? getValue(context.defaults, rulePath) : rawTarget;
+        Object rawTarget = ConfigValueUtil.getValue(context.scope(scope), rulePath);
+        Object target = rawTarget == ConfigValueUtil.UNSET && "parent".equals(scope) ? ConfigValueUtil.getValue(context.defaults, rulePath) : rawTarget;
         if (context.defersPlaceholder(target, scope, rulePath)) {
             return true;
         }
         return switch (name) {
             // 校验必填及非空要求
-            case "required" -> value != UNSET && value != null && !"".equals(value);
+            case "required" -> value != ConfigValueUtil.UNSET && value != null && !"".equals(value);
             case "nonBlank" -> value instanceof String text && StringUtils.isNotBlank(text);
-            case "notEmpty" -> !isEmpty(value);
+            case "notEmpty" -> !ConfigValueUtil.isEmpty(value);
 
             // 校验数值范围、倍数及整数要求
             case "minimum" -> compare(value, ">=", rule.get("value"));
@@ -290,24 +288,24 @@ public final class ConfigRules {
             case "exclusiveMaximum" -> compare(value, "<", rule.get("value"));
             case "range" -> compare(value, ">=", rule.get("min")) && compare(value, "<=", rule.get("max"));
             case "multipleOf" -> value instanceof Number && rule.get("value") instanceof Number
-                    && toDecimal(rule.get("value")).signum() > 0
-                    && toDecimal(value).remainder(toDecimal(rule.get("value"))).signum() == 0;
-            case "integer" -> value instanceof Number && toDecimal(value).stripTrailingZeros().scale() <= 0;
+                    && ConfigValueUtil.toDecimal(rule.get("value")).signum() > 0
+                    && ConfigValueUtil.toDecimal(value).remainder(ConfigValueUtil.toDecimal(rule.get("value"))).signum() == 0;
+            case "integer" -> value instanceof Number && ConfigValueUtil.toDecimal(value).stripTrailingZeros().scale() <= 0;
             case "finite" -> value instanceof Number && Double.isFinite(((Number) value).doubleValue());
 
             // 检查文本格式、长度和匹配结果
             case "trimmed" -> value instanceof String text && text.equals(text.strip());
             case "lowercase" -> value instanceof String text && text.equals(text.toLowerCase(Locale.ROOT));
             case "uppercase" -> value instanceof String text && text.equals(text.toUpperCase(Locale.ROOT));
-            case "minLength" -> value instanceof String && compare(getSize(value), ">=", rule.get("value"));
-            case "maxLength" -> value instanceof String && compare(getSize(value), "<=", rule.get("value"));
-            case "length" -> value instanceof String && isEqual(getSize(value), rule.get("value"));
+            case "minLength" -> value instanceof String && compare(ConfigValueUtil.getSize(value), ">=", rule.get("value"));
+            case "maxLength" -> value instanceof String && compare(ConfigValueUtil.getSize(value), "<=", rule.get("value"));
+            case "length" -> value instanceof String && ConfigValueUtil.isEqual(ConfigValueUtil.getSize(value), rule.get("value"));
             case "pattern" -> value instanceof String text && matches(text, rule.getString("value"));
 
             // 检查候选值、指定格式和端口范围
-            case "enum" -> rule.getJSONArray("values").stream().anyMatch(item -> isEqual(value, item));
+            case "enum" -> rule.getJSONArray("values").stream().anyMatch(item -> ConfigValueUtil.isEqual(value, item));
             case "format" -> isValidFormat(value, rule.getString("value"));
-            case "port" -> value instanceof Number && toDecimal(value).stripTrailingZeros().scale() <= 0
+            case "port" -> value instanceof Number && ConfigValueUtil.toDecimal(value).stripTrailingZeros().scale() <= 0
                     && compare(value, ">=", rule.getBooleanValue("allowZero") ? 0 : 1) && compare(value, "<=", 65535);
 
             // 校验集合中的匹配数量、大小及唯一性
@@ -315,11 +313,11 @@ public final class ConfigRules {
                 if (!(value instanceof List<?> list)) {
                     yield false;
                 }
-                long count = list.stream().filter(item -> isEqual(item, rule.get("value"))).count();
+                long count = list.stream().filter(item -> ConfigValueUtil.isEqual(item, rule.get("value"))).count();
                 yield "contains".equals(name) ? count > 0 : compare(count, "minContains".equals(name) ? ">=" : "<=", rule.get("count"));
             }
             case "minItems", "maxItems", "minKeys", "maxKeys" -> (name.endsWith("Items") ? value instanceof List<?> : value instanceof Map<?, ?>)
-                    && compare(getSize(value), name.startsWith("min") ? ">=" : "<=", rule.get("value"));
+                    && compare(ConfigValueUtil.getSize(value), name.startsWith("min") ? ">=" : "<=", rule.get("value"));
             case "uniqueItems" -> value instanceof List<?> list && hasUniqueItems(list);
             case "uniqueItemField" -> {
                 if (!(value instanceof List<?> list)) {
@@ -327,8 +325,8 @@ public final class ConfigRules {
                 }
                 List<Object> fields = new ArrayList<>();
                 for (Object item : list) {
-                    Object field = getValue(item, rulePath);
-                    if (field != UNSET) {
+                    Object field = ConfigValueUtil.getValue(item, rulePath);
+                    if (field != ConfigValueUtil.UNSET) {
                         fields.add(field);
                     }
                 }
@@ -341,18 +339,19 @@ public final class ConfigRules {
             case "keyPattern" -> value instanceof Map<?, ?> map && map.keySet().stream().allMatch(key -> matches(key.toString(), rule.getString("value")));
 
             // 检查字段引用、字段间比较和取值是否重复
-            case "keyInMap" -> rule.getBooleanValue("allowUnset") && isEmpty(value) || target instanceof Map<?, ?> map && map.containsKey(value);
-            case "valueInField" -> target instanceof List<?> list && list.stream().anyMatch(item -> isEqual(value, item));
-            case "equalTo" -> isEqual(value, target);
-            case "notEqualTo" -> !isEqual(value, target);
+            case "keyInMap" -> rule.getBooleanValue("allowUnset") && ConfigValueUtil.isEmpty(value)
+                    || target instanceof Map<?, ?> map && map.containsKey(value);
+            case "valueInField" -> target instanceof List<?> list && list.stream().anyMatch(item -> ConfigValueUtil.isEqual(value, item));
+            case "equalTo" -> ConfigValueUtil.isEqual(value, target);
+            case "notEqualTo" -> !ConfigValueUtil.isEqual(value, target);
             case "compare" -> compare(value, rule.getString("op"), target);
             case "uniqueAcross" -> {
                 List<?> values = value instanceof List<?> list ? list : List.of(value);
                 Iterable<?> others = target instanceof List<?> list ? list : target instanceof Map<?, ?> map ? map.values() : List.of();
                 boolean valid = true;
                 for (Object other : others) {
-                    Object compared = rule.containsKey("itemPath") ? getValue(other, rule.getJSONArray("itemPath")) : other;
-                    valid &= values.stream().noneMatch(item -> isEqual(item, compared));
+                    Object compared = rule.containsKey("itemPath") ? ConfigValueUtil.getValue(other, rule.getJSONArray("itemPath")) : other;
+                    valid &= values.stream().noneMatch(item -> ConfigValueUtil.isEqual(item, compared));
                 }
                 yield valid;
             }
@@ -362,8 +361,9 @@ public final class ConfigRules {
                 boolean valid = true;
                 for (Object item : rule.getJSONArray("dependencies")) {
                     JSONObject dependency = (JSONObject) item;
-                    if (!isEmpty(getValue(value, dependency.getJSONArray("when")))) {
-                        valid &= dependency.getJSONArray("require").stream().noneMatch(p -> isEmpty(getValue(value, (List<?>) p)));
+                    if (!ConfigValueUtil.isEmpty(ConfigValueUtil.getValue(value, dependency.getJSONArray("when")))) {
+                        valid &= dependency.getJSONArray("require").stream()
+                                .noneMatch(p -> ConfigValueUtil.isEmpty(ConfigValueUtil.getValue(value, (List<?>) p)));
                     }
                 }
                 yield valid;
@@ -371,24 +371,26 @@ public final class ConfigRules {
 
             // 校验时长范围及条件下的字段取值
             case "positiveDuration" -> {
-                Duration duration = parseDuration(value);
+                Duration duration = ConfigValueUtil.parseDuration(value);
                 yield duration != null && duration.compareTo(Duration.ZERO) > 0;
             }
             case "durationRange" -> {
-                Duration duration = parseDuration(value);
-                Duration minimum = parseDuration(rule.get("min"));
-                Duration maximum = parseDuration(rule.get("max"));
+                Duration duration = ConfigValueUtil.parseDuration(value);
+                Duration minimum = ConfigValueUtil.parseDuration(rule.get("min"));
+                Duration maximum = ConfigValueUtil.parseDuration(rule.get("max"));
                 yield duration != null && minimum != null && maximum != null
                         && duration.compareTo(minimum) >= 0 && duration.compareTo(maximum) <= 0;
             }
-            case "nonEmptyOnlyWhen" -> isEmpty(getValue(value, rulePath)) || !Boolean.FALSE.equals(evaluateCondition(rule.getJSONObject("when"),
+            case "nonEmptyOnlyWhen" -> ConfigValueUtil.isEmpty(ConfigValueUtil.getValue(value, rulePath))
+                    || !Boolean.FALSE.equals(evaluateCondition(rule.getJSONObject("when"),
                     new Context(value, value, context.document, Map.of(), context.currentPath, context.currentPath, context.springPaths)));
-            case "requiredWhen" -> !Boolean.TRUE.equals(evaluateCondition(rule.getJSONObject("when"), context)) || !isEmpty(value);
-            case "forbiddenWhen" -> !Boolean.TRUE.equals(evaluateCondition(rule.getJSONObject("when"), context)) || isEmpty(value);
+            case "requiredWhen" -> !Boolean.TRUE.equals(evaluateCondition(rule.getJSONObject("when"), context)) || !ConfigValueUtil.isEmpty(value);
+            case "forbiddenWhen" -> !Boolean.TRUE.equals(evaluateCondition(rule.getJSONObject("when"), context)) || ConfigValueUtil.isEmpty(value);
 
             // 根据已填写的字段数量检查是否存在互斥项或遗漏
             case "atLeastOne", "exactlyOne", "allOrNone", "mutuallyExclusive" -> {
-                long count = rule.getJSONArray("paths").stream().filter(p -> !isEmpty(getValue(value, (List<?>) p))).count();
+                long count = rule.getJSONArray("paths").stream()
+                        .filter(p -> !ConfigValueUtil.isEmpty(ConfigValueUtil.getValue(value, (List<?>) p))).count();
                 yield switch (name) {
                     case "atLeastOne" -> count > 0;
                     case "exactlyOne" -> count == 1;
@@ -550,7 +552,7 @@ public final class ConfigRules {
     private static boolean hasUniqueItems(List<?> list) {
         for (int i = 0; i < list.size(); i++) {
             for (int j = 0; j < i; j++) {
-                if (isEqual(list.get(i), list.get(j))) {
+                if (ConfigValueUtil.isEqual(list.get(i), list.get(j))) {
                     return false;
                 }
             }

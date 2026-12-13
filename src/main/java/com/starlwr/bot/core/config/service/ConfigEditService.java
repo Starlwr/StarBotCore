@@ -13,6 +13,8 @@ import com.starlwr.bot.core.config.validation.ConfigValueUtil;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -164,7 +166,7 @@ public class ConfigEditService {
         } catch (ConfigException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new ConfigException(422, "JSON 格式错误，请在原文中修正");
+            throw new ConfigException(422, "JSON 格式错误，请修正");
         }
     }
 
@@ -201,7 +203,7 @@ public class ConfigEditService {
             if (!result.containsKey("conflicts")) {
                 result.put("conflicts", registry.getConflicts(new JSONObject()));
             }
-            result.put("error", e instanceof ConfigException ? e.getMessage() : "JSON 格式错误，请在原文中修正");
+            result.put("error", e instanceof ConfigException ? e.getMessage() : "JSON 格式错误，请修正");
         }
         return result;
     }
@@ -360,8 +362,11 @@ public class ConfigEditService {
      * @return 配置根对象
      */
     private static JSONObject parse(String raw) {
-        if (raw == null || raw.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
-            throw new ConfigException(422, "配置文件不能为空或超过 16 MiB");
+        if (StringUtils.isBlank(Strings.CS.removeStart(raw, "\uFEFF"))) {
+            throw new ConfigException(422, "配置文件不能为空");
+        }
+        if (raw.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            throw new ConfigException(422, "配置文件不能超过 16 MB");
         }
         JSONObject object;
         try {
@@ -369,7 +374,7 @@ public class ConfigEditService {
         } catch (IllegalArgumentException e) {
             throw new ConfigException(422, e.getMessage());
         } catch (RuntimeException e) {
-            throw new ConfigException(422, "JSON 格式错误，请在原文中修正");
+            throw new ConfigException(422, "JSON 格式错误，请修正");
         }
         for (String key : List.of("starbot", "advanced")) {
             if (object.containsKey(key) && !(object.get(key) instanceof Map<?, ?>)) {

@@ -7,9 +7,13 @@ import com.starlwr.bot.core.config.ConfigService;
 import com.starlwr.bot.core.config.ConfigValueConverter;
 import com.starlwr.bot.core.config.SpringPropertyBridge;
 import com.starlwr.bot.core.config.StarBotCoreProperties;
+import com.starlwr.bot.core.plugin.StarBotPluginPreparation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,7 +39,7 @@ class ConfigMetaRegistryTest {
         plugin("shared-prefix", """
                 {"title":"Shared prefix","basePath":["starbot","core"],"configurationClass":"%s","groups":[]}
                 """.formatted(StarBotCoreProperties.class.getName()));
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getConfigurationClasses()).containsEntry("starbot.core", StarBotCoreProperties.class.getName());
         assertThat(registry.hasConfigurationClassConflicts()).isFalse();
         assertThat(registry.hasMetaErrors()).isFalse();
@@ -52,7 +56,7 @@ class ConfigMetaRegistryTest {
                      "groups":[{"id":"settings","title":"Settings","fields":[{"key":"field-%s","type":"string"}]}]}
                     """.formatted(module, module, module));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getConfigurationClasses()).doesNotContainKey("starbot.demo")
                 .containsEntry("starbot.core", StarBotCoreProperties.class.getName());
         assertThat(registry.hasConfigurationClassConflicts()).isTrue();
@@ -61,7 +65,7 @@ class ConfigMetaRegistryTest {
         assertThat(registry.getDiagnostics()).singleElement().satisfies(issue -> {
             assertThat(issue.getString("title")).isEqualTo("同一配置前缀声明了不同配置类");
             assertThat(issue.getJSONArray("sources").toJSONString()).contains(
-                    "Module a（test:a）", "Module b（test:b）", "[\"starbot\",\"demo\"]",
+                    "a.jar", "b.jar", "[\"starbot\",\"demo\"]",
                     "example.Properties_a", "example.Properties_b");
         });
 
@@ -82,23 +86,57 @@ class ConfigMetaRegistryTest {
     }
 
     /**
-     * 加载达到 8 MiB 的配置元数据，跳过超出上限的文件
+     * 配置类和选项扩展的诊断显示对应的插件文件名
      */
     @Test
-    void enforcesEightMebibyteMetaLimit() throws Exception {
+    void identifiesPluginFileForUnavailableClassAndOptionTarget() throws Exception {
+        plugin("example", """
+                {"title":"Example","basePath":["starbot","example"],"configurationClass":"example.Missing",
+                 "groups":[],"optionContributions":[{"path":["starbot","example","mode"],"options":[{"value":"alpha"}]}]}
+                """);
+        ConfigMetaRegistry registry = createRegistry();
+        ConfigService config = new ConfigService(directory.resolve("config.json"), registry, new SpringPropertyBridge(registry), false);
+        try {
+            config.initializePluginDefaults(getClass().getClassLoader());
+            assertThat(registry.getDiagnostics()).hasSize(2).allSatisfy(issue -> assertThat(issue)
+                    .containsEntry("source", "example.jar").containsEntry("blocking", false))
+                    .extracting(issue -> issue.getString("message")).containsExactlyInAnyOrder(
+                            "选项扩展的目标字段 starbot.example.mode 不存在", "配置类无法加载，页面仍可继续编辑配置");
+        } finally {
+            config.destroy();
+        }
+    }
+
+    /**
+     * 加载达到 8 MB 的插件元数据，跳过超出上限的文件
+     * @param entryName 测试大小上限的 JAR 条目名称
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"plugin.json", "config/config.json"})
+    void enforcesEightMebibyteMetaLimit(String entryName) throws Exception {
         String meta = """
                 {"title":"Metadata limit","basePath":["starbot","limit"],"groups":[
                   {"id":"main","title":"Settings","fields":[{"key":"enabled","type":"boolean"}]}
                 ]}
                 """;
-        String atLimit = meta + " ".repeat(8 * 1024 * 1024 - meta.length());
-        plugin("at-limit", atLimit);
-        plugin("over-limit", atLimit + " ");
+        Path plugins = Files.createDirectories(directory.resolve("plugins"));
+        boolean descriptorEntry = "plugin.json".equals(entryName);
+        for (String name : List.of("at-limit", "over-limit")) {
+            String descriptor = "{\"groupId\":\"test\",\"artifactId\":\"" + name + "\"}";
+            String content = descriptorEntry ? descriptor : meta;
+            int length = 8 * 1024 * 1024 + ("over-limit".equals(name) ? 1 : 0);
+            String padded = content + " ".repeat(length - content.length());
+            try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugins.resolve(name + ".jar")))) {
+                entry(jar, "plugin.json", descriptorEntry ? padded : descriptor);
+                entry(jar, "config/config.json", descriptorEntry ? meta : padded);
+            }
+        }
 
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getMeta()).anySatisfy(moduleMeta -> assertThat(moduleMeta.getString("id")).isEqualTo("test:at-limit"));
         assertThat(registry.getMeta()).noneMatch(moduleMeta -> "test:over-limit".equals(moduleMeta.getString("id")));
-        assertThat(registry.getDiagnostics()).anySatisfy(issue -> assertThat(issue.getString("message")).contains("配置元数据超过 8 MiB"));
+        assertThat(registry.getDiagnostics()).anySatisfy(issue -> assertThat(issue.getString("message"))
+                .contains((descriptorEntry ? "插件元数据 " : "配置元数据 ") + entryName + " 超过 8 MB"));
     }
 
     /**
@@ -113,14 +151,47 @@ class ConfigMetaRegistryTest {
         }
         plugin("bad-config", "{\"secret\":\"DoNotDisplayThisValue\",\"broken\":");
 
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getDiagnostics()).anySatisfy(issue -> {
             assertThat(issue.getString("source")).isEqualTo("bad-descriptor.jar");
-            assertThat(issue.getString("message")).contains("plugin.json 中的 JSON 格式无效").doesNotContain("DoNotDisplayThisValue");
+            assertThat(issue.getString("message")).contains("插件元数据 plugin.json 中的 JSON 格式不正确").doesNotContain("DoNotDisplayThisValue");
         }).anySatisfy(issue -> {
             assertThat(issue.getString("source")).contains("bad-config.jar");
-            assertThat(issue.getString("message")).contains("config/config.json 中的 JSON 格式无效").doesNotContain("DoNotDisplayThisValue");
+            assertThat(issue.getString("message")).contains("配置元数据 config/config.json 中的 JSON 格式不正确").doesNotContain("DoNotDisplayThisValue");
         });
+    }
+
+    /**
+     * 记录无效依赖声明的扫描诊断并保留插件配置元数据
+     * @param declaration 依赖声明
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{",
+            "{\"dependencies\":[{\"groupId\":\"test.\",\"artifactId\":\"library\",\"version\":\"1.0\"}]}",
+            "{\"plugins\":[{\"groupId\":\"test\",\"artifactId\":\"plugin\",\"version\":\"1.0.\"}]}"
+    })
+    void keepsConfigurationWhenDependencyManifestIsInvalid(String declaration) throws Exception {
+        Path plugins = Files.createDirectories(directory.resolve("plugins"));
+        Path plugin = plugins.resolve("bad-dependencies.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugin))) {
+            entry(jar, "plugin.json", "{\"groupId\":\"test\",\"artifactId\":\"bad-dependencies\"}");
+            entry(jar, "dependency.json", declaration);
+            entry(jar, "config/config.json", """
+                    {"title":"依赖配置","basePath":["starbot","bad-dependencies"],"groups":[]}
+                    """);
+        }
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory)) {
+            assertThat(preparation.getPluginFailures()).hasEntrySatisfying(plugin, failure -> {
+                assertThat(failure.getPhase()).isEqualTo("扫描");
+                assertThat(failure.getReason()).isEqualTo("依赖处理失败");
+            });
+            preparation.prepareLocalLibraries();
+            ConfigMetaRegistry registry = new ConfigMetaRegistry(preparation.getPluginMetadata(), Map.of(), Map.of());
+            assertThat(preparation.getPreparedPlugins()).isEmpty();
+            assertThat(registry.getMeta()).anyMatch(module -> "test:bad-dependencies".equals(module.getString("id")));
+            assertThat(registry.getDiagnostics()).isEmpty();
+        }
     }
 
     /**
@@ -128,7 +199,7 @@ class ConfigMetaRegistryTest {
      */
     @Test
     void combinesBusinessAndAdvancedMailFieldsInCoreWithTheirOwnPaths() throws Exception {
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         JSONObject core = registry.getMeta().stream().filter(moduleMeta -> "core".equals(moduleMeta.getString("id"))).findFirst().orElseThrow();
         JSONObject mail = core.getJSONArray("groups").stream().map(group -> (JSONObject) group)
                 .filter(group -> "mail".equals(group.getString("id"))).findFirst().orElseThrow();
@@ -159,7 +230,7 @@ class ConfigMetaRegistryTest {
         plugin("missing", meta.formatted(""));
         plugin("unset", meta.formatted(",\"suggestedValue\":null"));
 
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getDiagnostics()).anySatisfy(diagnostic -> assertThat(diagnostic.getString("message"))
                 .contains("example.host", "必须声明 suggestedValue"));
         assertThat(registry.getMeta()).anyMatch(module -> "test:unset".equals(module.getString("id")))
@@ -190,7 +261,7 @@ class ConfigMetaRegistryTest {
                  ],"actions":[{"id":"inspect","label":"Inspect","handler":"example.Inspect"}]}]}
                 """.formatted(generated));
 
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getDiagnostics()).isEmpty();
         assertThat(registry.getConflicts(new JSONObject())).isEmpty();
         assertThat(registry.getAdvancedDefaults()).containsEntry("example.flags", JSONObject.of("typeConflict", true));
@@ -250,7 +321,7 @@ class ConfigMetaRegistryTest {
                         "suggestedReason":"%s选择这个建议值"}]}]}
                     """.formatted(name, name, "first".equals(name), name));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.hasMetaErrors()).isFalse();
         assertThat(registry.getAdvancedDefaults()).doesNotContainKey("example.enabled");
         JSONObject emptyDocument = new JSONObject();
@@ -287,7 +358,7 @@ class ConfigMetaRegistryTest {
                   {"key":"example.port","target":"advanced","type":"integer","suggestedValue":null,"restartRequired":false}]},
                   {"id":"second","title":"按钮","actions":[{"id":"test","label":"测试","handler":"example.Test","visibleWhen":"enabled"}]}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         JSONObject moduleMeta = registry.getMeta().stream().filter(item -> "test:mixed".equals(item.getString("id"))).findFirst().orElseThrow();
         assertThat(moduleMeta.getJSONArray("groups")).extracting(item -> ((JSONObject) item).getString("id")).containsExactly("first", "second");
         JSONObject group = moduleMeta.getJSONArray("groups").getJSONObject(0);
@@ -308,7 +379,7 @@ class ConfigMetaRegistryTest {
                 {"title":"Condition","basePath":["starbot","condition"],"groups":[{"id":"main","title":"设置",
                   "fields":[{"key":"enabled","type":"boolean","visibleWhen":"missing"}]}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.hasMetaErrors()).isTrue();
         assertThat(registry.getDiagnostics()).anySatisfy(item -> assertThat(item.getString("message")).contains("命名条件不存在"));
     }
@@ -325,7 +396,7 @@ class ConfigMetaRegistryTest {
                       {"key":"value"%s}]}]}
                     """.formatted(type.getKey(), type.getKey(), type.getValue()));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.hasMetaErrors()).isTrue();
         assertThat(registry.getDiagnostics()).hasSize(types.size())
                 .allSatisfy(issue -> assertThat(issue.getString("message")).contains("未知字段类型"));
@@ -343,7 +414,7 @@ class ConfigMetaRegistryTest {
                       {"key":"example.port","target":"advanced","type":"integer","suggestedValue":1234}]}]}
                     """.formatted(name, name));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getAdvancedDefaults()).containsEntry("example.port", 1234);
         assertThat(registry.getConflicts(new JSONObject())).isEmpty();
         assertThat(registry.getDeclarations().stream().filter(item -> item.getPath().equals(List.of("advanced", "example.port"))))
@@ -352,9 +423,9 @@ class ConfigMetaRegistryTest {
         assertThat(registry.getDiagnostics()).singleElement().satisfies(issue -> {
             assertThat(issue.getString("springKey")).isEqualTo("example.enabled");
             assertThat(issue.getJSONArray("sources")).containsExactly(
-                    JSONObject.of("source", "first", "path", List.of("starbot", "first", "enabled")),
-                    JSONObject.of("source", "second", "path", List.of("starbot", "second", "enabled")),
-                    JSONObject.of("source", "third", "path", List.of("starbot", "third", "enabled")));
+                    JSONObject.of("source", "first", "sourceFile", "first.jar", "path", List.of("starbot", "first", "enabled")),
+                    JSONObject.of("source", "second", "sourceFile", "second.jar", "path", List.of("starbot", "second", "enabled")),
+                    JSONObject.of("source", "third", "sourceFile", "third.jar", "path", List.of("starbot", "third", "enabled")));
         });
         assertThat(registry.getDeclarations().stream().filter(item -> item.getField().containsKey("springKey")
                 && "example.enabled".equals(item.getField().getString("springKey"))))
@@ -378,7 +449,7 @@ class ConfigMetaRegistryTest {
                       {"key":"label","type":"string","springKey":"example.%s.label"}]}]}
                     """.formatted(name, name, name));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge bridge = new SpringPropertyBridge(registry);
         Path path = Files.writeString(directory.resolve("config.json"), """
                 {"starbot":{"first":{"enabled":true,"mode":"alpha","label":"first"},"second":{"enabled":false,"mode":"beta"}},
@@ -420,20 +491,24 @@ class ConfigMetaRegistryTest {
                 {"title":"C","basePath":["starbot","demo"],"groups":[
                   {"id":"main","title":"常规"},{"id":"main","title":"网络"}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         List<JSONObject> issues = registry.getDiagnostics();
         assertThat(issues).hasSize(5).anySatisfy(issue -> {
             assertThat(issue.getString("source")).isEqualTo("c（c.jar）");
             assertThat(issue.getString("message")).contains("第 1 组「常规」", "第 2 组「网络」", "分组 ID「main」");
         }).anySatisfy(issue -> {
             assertThat(issue.getString("title")).isEqualTo("业务配置路径重复声明");
-            assertThat(issue.getJSONArray("sources")).hasSize(2).allSatisfy(source ->
-                    assertThat(((JSONObject) source).getJSONArray("path")).containsExactly("starbot", "demo", "switch"));
+            assertThat(issue.getJSONArray("sources")).hasSize(2).allSatisfy(source -> {
+                JSONObject field = (JSONObject) source;
+                assertThat(field).doesNotContainKey("type");
+                assertThat(field.getString("sourceFile")).isIn("a.jar", "b.jar");
+                assertThat(field.getJSONArray("path")).containsExactly("starbot", "demo", "switch");
+            });
         }).anySatisfy(issue -> {
             assertThat(issue.getString("title")).isEqualTo("配置路径的父项与子项冲突");
             JSONArray sources = issue.getJSONArray("sources");
-            assertThat(sources.getJSONObject(0).getString("label")).isEqualTo("连接地址");
-            assertThat(sources.getJSONObject(1).getString("label")).isEqualTo("连接端口");
+            assertThat(sources.getJSONObject(0)).containsEntry("sourceFile", "a.jar").containsEntry("type", "string");
+            assertThat(sources.getJSONObject(1)).containsEntry("sourceFile", "b.jar").containsEntry("type", "integer");
         }).anySatisfy(issue -> {
             assertThat(issue.getJSONArray("path")).containsExactly("advanced", "example.mode");
             assertThat(issue.getBooleanValue("blocking")).isTrue();
@@ -460,7 +535,7 @@ class ConfigMetaRegistryTest {
                      "fields":[{"key":"example.port","type":"integer","suggestedValue":9000}]}]}
                     """.formatted(name, name));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.hasMetaErrors()).isFalse();
         assertThat(registry.getAdvancedDefaults()).containsEntry("example.port", 9000);
         JSONObject field = registry.getDeclarations().stream().filter(item -> item.getPath().equals(List.of("advanced", "example.port"))).findFirst().orElseThrow().getField();
@@ -483,7 +558,7 @@ class ConfigMetaRegistryTest {
                      "options":[{"label":"MySQL","value":"mysql"},{"label":"重复","value":"mysql"}]}]}
                     """);
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         try {
@@ -508,8 +583,7 @@ class ConfigMetaRegistryTest {
                 {"starbot":{"core":{"ai":{"models":{"local.v1":{"provider":"Custom",
                 "base-url":"https://example.com","api-key":"local-key","model":"test-model"}}}}}}
                 """);
-        Path plugins = directory.resolve("plugins");
-        ConfigMetaRegistry absent = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry absent = createRegistry();
         ConfigService unavailable = new ConfigService(configPath, absent, new SpringPropertyBridge(absent), false);
         try {
             assertThat(unavailable.getStartupValidationErrors()).extracting(issue -> issue.getJSONArray("path").toJavaList(String.class))
@@ -523,7 +597,7 @@ class ConfigMetaRegistryTest {
                  "optionContributions":[{"path":["starbot","core","ai","models","*","provider"],
                  "options":[{"label":"自定义协议","value":"Custom"}]}]}
                 """);
-        ConfigMetaRegistry installed = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry installed = createRegistry();
         ConfigService available = new ConfigService(configPath, installed, new SpringPropertyBridge(installed), false);
         try {
             assertThat(available.getStartupValidationErrors()).isEmpty();
@@ -550,7 +624,7 @@ class ConfigMetaRegistryTest {
                        "actions":[{"id":"run","label":"执行","handler":"example.Action","synchronous":"false"}]}]}
                     """);
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getMeta()).noneMatch(moduleMeta -> "test:actions".equals(moduleMeta.getString("id")));
         assertThat(registry.getDiagnostics()).anySatisfy(issue -> assertThat(issue.getString("message")).contains("synchronous 必须是布尔值"));
     }
@@ -582,7 +656,7 @@ class ConfigMetaRegistryTest {
                     """.formatted(name, invalid.getValue()));
             }
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.getMeta()).noneMatch(moduleMeta -> invalidActions.keySet().stream().anyMatch(name -> ("test:" + name).equals(moduleMeta.getString("id"))));
         assertThat(registry.getDiagnostics()).anySatisfy(issue -> assertThat(issue.getString("message")).contains("不能选择整个配置文档"));
         assertThat(registry.getDiagnostics()).anySatisfy(issue -> assertThat(issue.getString("message")).contains("confirmation 必须是非空文本"));
@@ -608,7 +682,7 @@ class ConfigMetaRegistryTest {
                 {"title":"Text","basePath":["starbot","text"],"groups":[{"id":"main","title":"设置","target":"advanced",
                  "fields":[{"key":"example.mixed","type":"string","suggestedValue":"seven"}]}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         assertThat(registry.hasMetaErrors()).isFalse();
         assertThat(registry.hasUnresolvedConflicts(new JSONObject())).isTrue();
         assertThat(registry.getAdvancedDefaults()).doesNotContainKey("example.mixed");
@@ -636,7 +710,7 @@ class ConfigMetaRegistryTest {
                      "fields":[{"key":"example.mixed","type":"%s","suggestedValue":null}]}]}
                     """.formatted(type, type, type));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         JSONObject conflict = registry.getConflicts(new JSONObject()).getJSONObject(0);
         assertThat(registry.hasUnresolvedConflicts(new JSONObject())).isTrue();
         assertThat(conflict.getJSONArray("definitions").toJavaList(JSONObject.class)).hasSize(2)
@@ -660,7 +734,7 @@ class ConfigMetaRegistryTest {
                        {"key":"example.enabled","type":"boolean","suggestedValue":%s}]}]}
                     """.formatted(type, type, value, type, value, "integer".equals(type)));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = createRegistry();
         JSONArray conflicts = registry.getConflicts(new JSONObject());
         assertThat(conflicts).hasSize(2);
         assertThat(conflicts).allSatisfy(item -> assertThat(((JSONObject) item).getJSONArray("path")).hasSize(2));
@@ -672,6 +746,16 @@ class ConfigMetaRegistryTest {
             assertThat(registry.hasUnresolvedConflicts(document)).isFalse();
             assertThat(registry.getConflicts(document)).allSatisfy(item ->
                     assertThat(((JSONObject) item).getBooleanValue("resolved")).isTrue());
+        }
+    }
+
+    /**
+     * 根据扫描的插件创建配置元数据注册表
+     * @return 配置元数据注册表
+     */
+    private ConfigMetaRegistry createRegistry() throws IOException {
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory)) {
+            return new ConfigMetaRegistry(preparation.getPluginMetadata(), Map.of(), Map.of());
         }
     }
 
@@ -689,8 +773,8 @@ class ConfigMetaRegistryTest {
     }
 
     /**
-     * 向测试插件 JAR 写入 UTF-8 文本资源
-     * @param jar JAR 输出流
+     * 向测试插件文件写入 UTF-8 文本资源
+     * @param jar 文件输出流
      * @param name 资源路径
      * @param content 资源内容
      */

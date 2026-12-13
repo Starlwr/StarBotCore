@@ -10,17 +10,14 @@ import com.starlwr.bot.core.config.action.ConfigActionHandler;
 import com.starlwr.bot.core.config.validation.ConfigRules;
 import com.starlwr.bot.core.config.validation.ConfigValidationService;
 import com.starlwr.bot.core.config.validation.ConfigValueUtil;
+import com.starlwr.bot.core.plugin.PluginClassLoaderContext;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.BeanFactory;
 
-import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,7 +72,7 @@ public class ConfigActionService implements AutoCloseable {
     /**
      * 动作处理器类加载器
      */
-    private URLClassLoader classLoader;
+    private final ClassLoader classLoader;
 
     /**
      * 服务是否已关闭
@@ -105,26 +102,20 @@ public class ConfigActionService implements AutoCloseable {
         }
     }
 
-    public ConfigActionService(ConfigMetaRegistry registry, SpringPropertyBridge springPropertyBridge) {
-        this(registry, springPropertyBridge, null);
-    }
-
-    public ConfigActionService(ConfigMetaRegistry registry, SpringPropertyBridge springPropertyBridge, BeanFactory beanFactory) {
+    public ConfigActionService(ConfigMetaRegistry registry, SpringPropertyBridge springPropertyBridge, BeanFactory beanFactory, @NonNull ClassLoader classLoader) {
         this.registry = registry;
         validation = new ConfigValidationService(registry, springPropertyBridge);
         this.springPropertyBridge = springPropertyBridge;
         this.beanFactory = beanFactory;
+        this.classLoader = classLoader;
     }
 
     @Override
-    public synchronized void close() throws IOException {
+    public synchronized void close() {
         closed = true;
         executor.shutdownNow();
         tasks.values().forEach(task -> task.completion.complete(JSONObject.of("id", task.id, "state", "failed", "message", "配置服务已停止")));
         tasks.clear();
-        if (classLoader != null) {
-            classLoader.close();
-        }
     }
 
     /**
@@ -137,6 +128,9 @@ public class ConfigActionService implements AutoCloseable {
         String module = request.getString("module"), groupId = request.getString("group"), actionId = request.getString("action");
         JSONObject moduleMeta = registry.getMeta().stream().filter(item -> item.getString("id").equals(module)).findFirst()
                 .orElseThrow(() -> new ConfigException(404, "配置动作不存在"));
+        if (moduleMeta.containsKey("disabledReason")) {
+            throw new ConfigException(409, "插件配置已停用：" + moduleMeta.getString("disabledReason"));
+        }
         JSONObject group = moduleMeta.getJSONArray("groups").stream().map(item -> (JSONObject) item)
                 .filter(item -> item.getString("id").equals(groupId)).findFirst()
                 .orElseThrow(() -> new ConfigException(404, "配置动作不存在"));
@@ -147,9 +141,10 @@ public class ConfigActionService implements AutoCloseable {
             throw new ConfigException(404, "配置动作不存在");
         }
 
-        // 检查当前模式是否支持此动作的处理器
-        if (action.containsKey("handlerBean") && !supportsBeanActions()) {
-            throw new ConfigException(409, "此操作仅在 StarBot 正常运行时可用");
+        // 检查动作处理器是否可用
+        String reason = getUnavailableReason(action);
+        if (reason != null) {
+            throw new ConfigException(409, reason);
         }
 
         // 根据动作元数据中的参数从页面提交的配置中筛选当前动作所需的参数
@@ -251,6 +246,66 @@ public class ConfigActionService implements AutoCloseable {
     }
 
     /**
+     * 获取当前模式下不可执行的配置动作
+     * @return 配置动作及其不可用原因列表
+     */
+    public List<JSONObject> getUnavailableActions() {
+        List<JSONObject> unavailable = new ArrayList<>();
+        for (JSONObject module : registry.getMeta()) {
+            if (module.containsKey("disabledReason")) {
+                continue;
+            }
+
+            for (Object groupItem : module.getJSONArray("groups")) {
+                JSONObject group = (JSONObject) groupItem;
+                JSONArray actions = group.getJSONArray("actions");
+                if (actions == null) {
+                    continue;
+                }
+
+                for (Object actionItem : actions) {
+                    JSONObject action = (JSONObject) actionItem;
+                    String reason = getUnavailableReason(action);
+                    if (reason != null) {
+                        unavailable.add(JSONObject.of("module", module.getString("id"), "group", group.getString("id"), "action", action.getString("id"), "reason", reason));
+                    }
+                }
+            }
+        }
+        return unavailable;
+    }
+
+    /**
+     * 获取动作处理器在当前应用中不可用原因
+     * @param action 配置动作元数据
+     * @return 不可用原因，可执行时为 null
+     */
+    private String getUnavailableReason(JSONObject action) {
+        try {
+            if (action.containsKey("handlerBean")) {
+                if (!supportsBeanActions()) {
+                    return "此操作仅在 StarBot 正常运行时可用";
+                }
+
+                String name = action.getString("handlerBean");
+                if (beanFactory.containsBean(name)) {
+                    Class<?> type = beanFactory.getType(name, false);
+                    if (type == null || ConfigActionHandler.class.isAssignableFrom(type)) {
+                        return null;
+                    }
+                }
+            } else {
+                Class.forName(action.getString("handler"), false, classLoader)
+                        .asSubclass(ConfigActionHandler.class).getConstructor();
+                return null;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+
+        return "配置动作处理器当前不可用，请检查插件及其依赖";
+    }
+
+    /**
      * 从页面提交的配置中筛选当前动作所需的参数
      * @param source 页面提交的配置
      * @param parameters 动作元数据中声明的参数
@@ -323,13 +378,13 @@ public class ConfigActionService implements AutoCloseable {
      * @param group 分组 ID
      */
     private void run(Task task, JSONObject action, JSONObject arguments, String module, String group) {
-        try {
+        try (PluginClassLoaderContext ignored = PluginClassLoaderContext.open(getClassLoader())) {
             // 根据动作元数据从 Spring 容器获取处理器或根据类名创建处理器
             ConfigActionHandler handler;
             if (action.containsKey("handlerBean")) {
                 handler = beanFactory.getBean(action.getString("handlerBean"), ConfigActionHandler.class);
             } else {
-                Class<?> type = Class.forName(action.getString("handler"), true, getClassLoader());
+                Class<?> type = Class.forName(action.getString("handler"), true, classLoader);
                 handler = type.asSubclass(ConfigActionHandler.class).getConstructor().newInstance();
             }
 
@@ -409,23 +464,9 @@ public class ConfigActionService implements AutoCloseable {
      * 获取动作处理器类加载器
      * @return 动作处理器类加载器
      */
-    private synchronized ClassLoader getClassLoader() throws IOException {
+    private synchronized ClassLoader getClassLoader() {
         if (closed) {
             throw new IllegalStateException("配置服务已关闭");
-        }
-
-        if (classLoader == null) {
-            List<URL> urls = new ArrayList<>();
-            for (Path directory : List.of(registry.getPlugins(), Path.of("lib"), Path.of("plugins-lib"))) {
-                if (Files.isDirectory(directory)) {
-                    try (java.util.stream.Stream<Path> files = Files.list(directory)) {
-                        for (Path jar : files.filter(file -> file.toString().endsWith(".jar")).sorted().toList()) {
-                            urls.add(jar.toUri().toURL());
-                        }
-                    }
-                }
-            }
-            classLoader = new URLClassLoader(urls.toArray(URL[]::new), getClass().getClassLoader());
         }
 
         return classLoader;

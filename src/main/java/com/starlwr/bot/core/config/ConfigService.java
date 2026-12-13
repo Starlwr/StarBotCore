@@ -9,10 +9,12 @@ import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
 import com.starlwr.bot.core.config.validation.ConfigValidationService;
 import com.starlwr.bot.core.config.validation.ConfigValueUtil;
 import com.starlwr.bot.core.event.config.StarBotConfigChangedEvent;
+import com.starlwr.bot.core.plugin.PluginClassLoaderContext;
 import com.starlwr.bot.core.util.FileChangeWatcher;
 import jakarta.annotation.PreDestroy;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -31,8 +33,6 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -84,6 +84,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
     /**
      * Spring 属性桥接器
      */
+    @Getter
     private final SpringPropertyBridge springPropertyBridge;
 
     /**
@@ -100,11 +101,6 @@ public class ConfigService implements ApplicationEventPublisherAware {
      * 是否已读取 Spring 的启动配置
      */
     private boolean springInitialized;
-
-    /**
-     * 插件配置类加载器
-     */
-    private final URLClassLoader configurationClassLoader;
 
     /**
      * 当前生效配置映射
@@ -147,6 +143,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
      * 读取文件时是否清空了无效的配置中心访问密码
      */
     @Getter
+    @Setter
     private volatile boolean passwordReset;
 
     /**
@@ -159,7 +156,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
     }
 
     public ConfigService(Path path, ConfigMetaRegistry registry, SpringPropertyBridge springPropertyBridge, boolean editing) {
-        // 准备配置路径和插件配置类加载器
+        // 准备配置路径和元数据
         this.path = path.toAbsolutePath().normalize();
         this.registry = registry;
         mapPaths = registry.getMapPaths();
@@ -177,7 +174,6 @@ public class ConfigService implements ApplicationEventPublisherAware {
         sections.add(List.of("advanced"));
         sectionPaths = Set.copyOf(sections);
         this.springPropertyBridge = springPropertyBridge;
-        configurationClassLoader = createConfigurationClassLoader();
 
         try {
             // 在首次读取前注册监听，独立模式可以打开损坏的原文
@@ -204,24 +200,12 @@ public class ConfigService implements ApplicationEventPublisherAware {
                 springPropertyBridge.excludeDuplicates(cast(activeDocument.get("advanced")), startupDuplicates);
             }
 
-            // 加载 Core 和插件的字段初值，以及高级配置建议
+            // 加载 Core 的字段初值和高级配置建议
             registerDefaults("advanced", registry.getAdvancedDefaults());
-            for (Map.Entry<String, String> entry : registry.getConfigurationClasses().entrySet()) {
-                try {
-                    Class<?> type = Class.forName(entry.getValue(), false, configurationClassLoader);
-                    StarBotConfiguration configuration = type.getAnnotation(StarBotConfiguration.class);
-                    if (configuration == null || !configuration.prefix().equals(entry.getKey())) {
-                        registry.configurationError(entry.getValue());
-                        continue;
-                    }
-                    registerDefaults(entry.getKey(), type.getDeclaredConstructor().newInstance());
-                } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-                    registry.configurationError(entry.getValue());
-                }
-            }
+            loadConfigurationDefaults(ConfigService.class.getClassLoader(), true);
 
             // 补充页面字段和新建集合条目的默认值
-            initializeMetaDefaults();
+            initializeMetaDefaults(true);
         } catch (IOException e) {
             closeResources();
             throw new UncheckedIOException("无法监听配置文件 " + this.path + "：" + e.getMessage(), e);
@@ -338,6 +322,21 @@ public class ConfigService implements ApplicationEventPublisherAware {
      */
     public Object get(String key, Type type) {
         return ConfigValueConverter.convert(findEffectiveValue(key), type);
+    }
+
+    /**
+     * 根据插件类加载器补充配置默认值
+     * @param pluginClassLoader 插件类加载器
+     * @return 是否注册了配置默认值
+     */
+    public boolean initializePluginDefaults(@NonNull ClassLoader pluginClassLoader) {
+        try (PluginClassLoaderContext ignored = PluginClassLoaderContext.open(pluginClassLoader)) {
+            boolean changed = loadConfigurationDefaults(pluginClassLoader, false);
+            if (changed) {
+                initializeMetaDefaults(false);
+            }
+            return changed;
+        }
     }
 
     /**
@@ -493,37 +492,44 @@ public class ConfigService implements ApplicationEventPublisherAware {
     }
 
     /**
-     * 根据插件和依赖目录创建配置类加载器
-     * @return 插件配置类加载器
+     * 读取配置类型及其字段初值
+     * @param loader 配置类加载器
+     * @param coreDefaults 是否加载 Core 配置默认值
+     * @return 是否注册了配置默认值
      */
-    private URLClassLoader createConfigurationClassLoader() {
-        List<URL> urls = new ArrayList<>();
-        for (Path directory : List.of(registry.getPlugins(), Path.of("lib"), Path.of("plugins-lib"))) {
-            if (Files.isDirectory(directory)) {
-                try (java.util.stream.Stream<Path> files = Files.list(directory)) {
-                    for (Path jar : files.filter(file -> file.toString().endsWith(".jar")).sorted().toList()) {
-                        urls.add(jar.toUri().toURL());
-                    }
-                } catch (IOException e) {
-                    throw new IllegalStateException("无法读取配置类目录 " + directory, e);
+    private boolean loadConfigurationDefaults(ClassLoader loader, boolean coreDefaults) {
+        boolean changed = false;
+        for (Map.Entry<String, String> entry : registry.getConfigurationClasses().entrySet()) {
+            boolean coreConfiguration = StarBotCoreProperties.class.getName().equals(entry.getValue());
+            if (coreDefaults != coreConfiguration) {
+                continue;
+            }
+            try {
+                Class<?> type = Class.forName(entry.getValue(), false, loader);
+                if (type == types.get(List.of(entry.getKey().split("\\.")))) {
+                    continue;
                 }
+                StarBotConfiguration configuration = type.getAnnotation(StarBotConfiguration.class);
+                if (configuration == null || !configuration.prefix().equals(entry.getKey())) {
+                    registry.configurationError(entry.getKey(), entry.getValue());
+                    continue;
+                }
+                registerDefaults(entry.getKey(), type.getDeclaredConstructor().newInstance());
+                changed = true;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+                registry.configurationError(entry.getKey(), entry.getValue());
             }
         }
-        return new URLClassLoader(urls.toArray(URL[]::new), getClass().getClassLoader());
+        return changed;
     }
 
     /**
-     * 关闭文件监听和插件配置类加载器
+     * 关闭文件监听
      */
     private void closeResources() {
         if (fileWatcher != null) {
             fileWatcher.close();
             fileWatcher = null;
-        }
-        try {
-            configurationClassLoader.close();
-        } catch (IOException e) {
-            log.warn("关闭配置类加载器失败");
         }
     }
 
@@ -537,7 +543,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
                 return;
             } catch (RuntimeException e) {
                 if (attempt == 3) {
-                    log.warn("配置文件未能重载，继续使用上一次有效配置，请检查文件权限，JSON 格式和配置类型：{}", path);
+                    log.error("配置文件重载失败，将继续使用上一次有效配置，请检查文件：{}", path);
                     return;
                 }
                 try {
@@ -621,7 +627,7 @@ public class ConfigService implements ApplicationEventPublisherAware {
             }
             put(loaded, ConfigPasswordUtil.PASSWORD_PATH, "");
             passwordReset = true;
-            log.warn("配置中心访问密码格式无效，已清空。未设置固定密码时，启动会生成随机密码");
+            log.warn("配置中心访问密码格式无效，已自动重置，请使用随机密码进入配置中心重新设置");
         }
 
         // 处理清空即恢复默认的字段，保留冲突项的明确选择
@@ -637,8 +643,10 @@ public class ConfigService implements ApplicationEventPublisherAware {
 
     /**
      * 根据配置类的字段初值设置页面默认值
+     * @param coreDefaults 是否设置 Core 配置的页面默认值
      */
-    private void initializeMetaDefaults() {
+    private void initializeMetaDefaults(boolean coreDefaults) {
+        Map<Class<?>, Object> instances = new HashMap<>();
         // 找到业务字段所属的配置类
         for (ConfigMetaRegistry.Declaration declaration : registry.getDeclarations()) {
             List<String> path = declaration.getPath().stream().map(Object::toString).toList();
@@ -653,8 +661,11 @@ public class ConfigService implements ApplicationEventPublisherAware {
 
             // 沿路径找到字段类型和初始值
             Class<?> configurationClass = types.get(prefix);
+            if (coreDefaults != StarBotCoreProperties.class.equals(configurationClass)) {
+                continue;
+            }
             ResolvableType type = ResolvableType.forClass(configurationClass);
-            Object value = createDefaultInstance(configurationClass);
+            Object value = instances.computeIfAbsent(configurationClass, ConfigService::createDefaultInstance);
             for (String part : path.subList(prefix.size(), path.size())) {
                 String name = java.util.regex.Pattern.compile("-([a-z])").matcher(part)
                         .replaceAll(match -> match.group(1).toUpperCase(Locale.ROOT));

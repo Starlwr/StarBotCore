@@ -11,6 +11,7 @@ import com.starlwr.bot.core.config.StarBotConfiguration;
 import com.starlwr.bot.core.config.security.ConfigPasswordUtil;
 import com.starlwr.bot.core.config.validation.ConfigValueUtil;
 import com.starlwr.bot.core.event.config.StarBotConfigChangedEvent;
+import com.starlwr.bot.core.plugin.StarBotPluginPreparation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -46,7 +48,7 @@ class ConfigEditServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        registry = new ConfigMetaRegistry(List.of(), Map.of(), Map.of());
         springPropertyBridge = new SpringPropertyBridge(registry);
     }
 
@@ -55,7 +57,7 @@ class ConfigEditServiceTest {
      */
     @Test
     void savesDurationFieldsAndAppliesDurationRules() throws Exception {
-        Path plugins = Files.createDirectories(registry.getPlugins());
+        Path plugins = Files.createDirectories(directory.resolve("plugins"));
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugins.resolve("duration.jar")))) {
             entry(jar, "plugin.json", "{\"groupId\":\"test\",\"artifactId\":\"duration\"}");
             entry(jar, "config/config.json", """
@@ -68,7 +70,7 @@ class ConfigEditServiceTest {
                     ]}]}
                     """.formatted(DurationDefaults.class.getName()));
         }
-        ConfigMetaRegistry pluginRegistry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry pluginRegistry = createRegistry();
         SpringPropertyBridge bridge = new SpringPropertyBridge(pluginRegistry);
         Path path = directory.resolve("config.json");
         Files.writeString(path, """
@@ -76,6 +78,7 @@ class ConfigEditServiceTest {
                 """);
         ConfigService config = new ConfigService(path, pluginRegistry, bridge, false);
         try {
+            config.initializePluginDefaults(getClass().getClassLoader());
             ConfigEditService editService = new ConfigEditService(config, bridge);
             assertThat(pluginRegistry.getDiagnostics()).isEmpty();
             assertThat(editService.read().getJSONArray("errors")).isEmpty();
@@ -205,7 +208,7 @@ class ConfigEditServiceTest {
                     ]}]}
                     """);
         }
-        ConfigMetaRegistry pluginRegistry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry pluginRegistry = createRegistry();
         SpringPropertyBridge bridge = new SpringPropertyBridge(pluginRegistry);
         Path path = directory.resolve("config.json");
         Files.writeString(path, "{}");
@@ -444,7 +447,7 @@ class ConfigEditServiceTest {
                       ]}]}
                     """);
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         Path path = directory.resolve("config.json");
         ConfigService config = new ConfigService(path, registry, springPropertyBridge, false);
@@ -658,15 +661,37 @@ class ConfigEditServiceTest {
         ConfigService config = new ConfigService(path, registry, springPropertyBridge, true);
         try {
             ConfigEditService editService = new ConfigEditService(config, springPropertyBridge);
-            assertThat(editService.read()).containsKeys("error", "conflicts");
+            assertThat(editService.read()).containsEntry("error", "JSON 格式错误，请修正").containsKey("conflicts");
             ConfigException previewError = catchThrowableOfType(ConfigException.class,
                     () -> editService.preview(JSONObject.of("raw", "{")));
             assertThat(previewError.getStatus()).isEqualTo(422);
-            assertThat(previewError).hasMessage("JSON 格式错误，请在原文中修正");
+            assertThat(previewError).hasMessage("JSON 格式错误，请修正");
             editService.save(JSONObject.of("raw", "{\"advanced\":{\"example.map[key.v1]\":false},\"starbot\":{\"unknown\":{\"empty\":[]}}}"));
             JSONObject data = editService.read().getJSONObject("data");
             assertThat(data.getJSONObject("advanced")).containsEntry("example.map[key.v1]", false);
             assertThat(data.getJSONObject("starbot").getJSONObject("unknown").getJSONArray("empty")).isEmpty();
+        } finally {
+            config.destroy();
+        }
+    }
+
+    /**
+     * 分别提示空配置和超过大小限制的配置
+     */
+    @Test
+    void reportsEmptyAndOversizedRawDocuments() {
+        Path path = directory.resolve("config.json");
+        ConfigService config = new ConfigService(path, registry, springPropertyBridge, true);
+        try {
+            ConfigEditService editService = new ConfigEditService(config, springPropertyBridge);
+            for (String empty : new String[]{null, "", " \r\n", "\uFEFF"}) {
+                assertThatThrownBy(() -> editService.preview(JSONObject.of("raw", empty)))
+                        .isInstanceOf(ConfigException.class).hasMessage("配置文件不能为空");
+            }
+            String oversized = "{\"value\":\"" + "中".repeat(6 * 1024 * 1024) + "\"}";
+            assertThatThrownBy(() -> editService.preview(JSONObject.of("raw", oversized)))
+                    .isInstanceOf(ConfigException.class).hasMessage("配置文件不能超过 16 MB");
+            assertThat(path).doesNotExist();
         } finally {
             config.destroy();
         }
@@ -823,7 +848,7 @@ class ConfigEditServiceTest {
                      "options":[{"label":"OpenAI 兼容接口","value":"OpenAI"}]}]}
                     """);
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         try {
@@ -847,28 +872,26 @@ class ConfigEditServiceTest {
     }
 
     /**
-     * 仅开启自动下载时校验 Maven 仓库数量和地址格式
+     * 未填写 Maven 仓库时使用默认地址，显式填写时校验数量和格式
      */
     @Test
-    void validatesMavenRepositoriesForAutomaticDownloads() throws Exception {
+    void validatesExplicitMavenRepositoriesAndAcceptsDefaults() throws Exception {
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, false);
         try {
             ConfigEditService editService = new ConfigEditService(config, springPropertyBridge);
             String raw = """
-                    {"starbot":{"core":{"plugin":{%s"maven-base-urls":%s}}}}
+                    {"starbot":{"core":{"plugin":{"maven-base-urls":%s}}}}
                     """;
-            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("", "[]"))).getJSONArray("errors").toJavaList(JSONObject.class))
-                    .extracting(issue -> issue.getString("message")).containsExactly("开启自动下载插件依赖时至少填写一个 Maven 仓库地址");
-            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("\"auto-download-dependency\":false,", "[]")))
-                    .getJSONArray("errors")).isEmpty();
-            JSONObject disabled = JSONObject.of("raw", raw.formatted("\"auto-download-dependency\":false,", "[\" \"]"));
-            assertThat(editService.preview(disabled).getJSONArray("errors")).isEmpty();
-            assertThat(editService.save(disabled).getJSONObject("document").getJSONObject("data")
-                    .getJSONObject("starbot").getJSONObject("core").getJSONObject("plugin").getJSONArray("maven-base-urls"))
-                    .containsExactly(" ");
-            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("", "[\" \"]"))).getJSONArray("errors").toJavaList(JSONObject.class))
-                    .extracting(issue -> issue.getString("message")).containsExactly("Maven 仓库地址格式不正确");
-            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("", "[\"https://repo1.maven.org/maven2\"]")))
+            assertThat(editService.preview(JSONObject.of("raw", "{}")).getJSONArray("errors")).isEmpty();
+            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("[]"))).getJSONArray("errors").toJavaList(JSONObject.class))
+                    .extracting(issue -> issue.getString("message")).containsExactly("至少填写一个 Maven 仓库地址");
+            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("null"))).getJSONArray("errors").toJavaList(JSONObject.class))
+                    .extracting(issue -> issue.getString("message")).containsExactly("Maven 仓库地址不允许为 null");
+            for (String addresses : List.of("[\" \"]", "[\"file:///repo\"]")) {
+                assertThat(editService.preview(JSONObject.of("raw", raw.formatted(addresses))).getJSONArray("errors").toJavaList(JSONObject.class))
+                        .extracting(issue -> issue.getString("message")).containsExactly("Maven 仓库地址格式不正确");
+            }
+            assertThat(editService.preview(JSONObject.of("raw", raw.formatted("[\"https://repo1.maven.org/maven2\"]")))
                     .getJSONArray("errors")).isEmpty();
         } finally {
             config.destroy();
@@ -1048,7 +1071,8 @@ class ConfigEditServiceTest {
             JSONObject changes = JSONObject.of("changes", List.of(
                     JSONObject.of("op", "unset", "path", List.of("advanced", "logging.level")),
                     JSONObject.of("op", "set", "path", List.of("starbot", "core", "plugin", "maven-base-urls"), "value",
-                            List.of("https://maven.aliyun.com/repository/public", "https://repo1.maven.org/maven2"))));
+                            List.of("https://mirrors.tencent.com/nexus/repository/maven-public",
+                                    "https://maven.aliyun.com/repository/public", "https://repo1.maven.org/maven2"))));
             assertThat(JSON.parseObject(editService.preview(changes).getString("json"))).isEmpty();
             assertThat(JSON.parseObject(editService.preview(JSONObject.of("raw", """
                     {"advanced":{},"starbot":{"core":{"plugin":{}}}}
@@ -1071,11 +1095,11 @@ class ConfigEditServiceTest {
         try {
             ConfigEditService editService = new ConfigEditService(config, springPropertyBridge);
             JSONObject request = JSONObject.of("raw", """
-                    {"advanced":{},"starbot":{"core":{"log":{},"plugin":{"auto-download-dependency":false,"maven-base-urls":[]}},
-                     "custom":{"empty":{}}}}
+                    {"advanced":{},"starbot":{"core":{"log":{},"plugin":{"maven-base-urls":["https://example.org/maven2"]}},
+                     "custom":{"empty":{},"items":[]}}}
                     """);
             JSONObject expected = JSON.parseObject("""
-                    {"starbot":{"core":{"plugin":{"auto-download-dependency":false,"maven-base-urls":[]}},"custom":{"empty":{}}}}
+                    {"starbot":{"core":{"plugin":{"maven-base-urls":["https://example.org/maven2"]}},"custom":{"empty":{},"items":[]}}}
                     """);
             assertThat(JSON.parseObject(editService.preview(request).getString("json"))).isEqualTo(expected);
             assertThat(editService.save(request).getJSONObject("document").getJSONObject("data")).isEqualTo(expected);
@@ -1122,7 +1146,7 @@ class ConfigEditServiceTest {
                         """.formatted(name, name, "first".equals(name), "first".equals(name) ? 10 : 20));
             }
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         Path path = directory.resolve("config.json");
         ConfigService config = new ConfigService(path, registry, springPropertyBridge, false);
@@ -1170,7 +1194,7 @@ class ConfigEditServiceTest {
             }
         }
         Path path = directory.resolve("config.json");
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(path, registry, springPropertyBridge, false);
         try {
@@ -1191,8 +1215,18 @@ class ConfigEditServiceTest {
     }
 
     /**
-     * 向测试插件 JAR 写入 UTF-8 文本资源
-     * @param jar JAR 输出流
+     * 根据扫描的插件创建配置元数据注册表
+     * @return 配置元数据注册表
+     */
+    private ConfigMetaRegistry createRegistry() throws IOException {
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory)) {
+            return new ConfigMetaRegistry(preparation.getPluginMetadata(), Map.of(), Map.of());
+        }
+    }
+
+    /**
+     * 向测试插件文件写入 UTF-8 文本资源
+     * @param jar 文件输出流
      * @param name 资源路径
      * @param content 资源内容
      */

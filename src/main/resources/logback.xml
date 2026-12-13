@@ -4,12 +4,14 @@
 
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
 
+    <define name="PID" class="com.starlwr.bot.core.log.StarBotProcessIdPropertyDefiner"/>
+
     <springProperty name="consoleLogLevel" source="starbot.core.log.console"/>
     <springProperty name="fileLogLevel" source="starbot.core.log.file"/>
 
     <logger name="org.apache.catalina.loader.WebappLoader" level="OFF"/>
 
-    <appender name="Console" class="ch.qos.logback.core.ConsoleAppender">
+    <appender name="Console" class="com.starlwr.bot.core.log.StarBotConsoleAppender">
         <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
             <level>${consoleLogLevel}</level>
         </filter>
@@ -21,7 +23,7 @@
         </encoder>
     </appender>
 
-    <appender name="ConsoleQrCode" class="ch.qos.logback.core.ConsoleAppender">
+    <appender name="ConsoleQrCode" class="com.starlwr.bot.core.log.StarBotConsoleAppender">
         <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
             <level>${consoleLogLevel}</level>
         </filter>

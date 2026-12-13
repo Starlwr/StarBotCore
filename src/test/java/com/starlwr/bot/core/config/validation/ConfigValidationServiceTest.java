@@ -5,14 +5,19 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.config.SpringPropertyBridge;
 import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
+import com.starlwr.bot.core.plugin.PluginMetadataReadResult;
+import com.starlwr.bot.core.plugin.PluginMetadataReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +30,11 @@ class ConfigValidationServiceTest {
     Path directory;
 
     /**
+     * 测试插件元数据列表
+     */
+    private final List<PluginMetadataReadResult> plugins = new ArrayList<>();
+
+    /**
      * 未填写时使用一致的建议值，填写后根据各插件的规则校验
      */
     @Test
@@ -35,7 +45,7 @@ class ConfigValidationServiceTest {
                      "key":"example.capacity","label":"容量","type":"integer","default":8,"suggestedValue":12,%s}]}]}
                     """.formatted(name, name, "first".equals(name) ? "\"minimum\":5" : "\"maximum\":10"));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         assertThat(registry.getAdvancedDefaults()).containsEntry("example.capacity", 12);
         assertThat(validation.validate(new JSONObject()).getJSONArray("errors")).hasSize(1);
@@ -57,7 +67,7 @@ class ConfigValidationServiceTest {
                      "key":"example.capacity","label":"容量","type":"integer","default":8,"suggestedValue":%s,"minimum":1,"required":true}]}]}
                     """.formatted(name, name, "first".equals(name) ? 5 : 10));
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         assertThat(validation.validate(new JSONObject()).getJSONArray("errors")).isEmpty();
         assertThat(validation.validate(JSONObject.of("advanced", JSONObject.of("example.capacity", 0))).getJSONArray("errors")).hasSize(2);
@@ -75,7 +85,7 @@ class ConfigValidationServiceTest {
                    "scope":"document","path":["advanced","example.enabled"],"op":"=","value":true}}]}]}
                 """);
         JSONObject draft = new JSONObject();
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         assertThat(validation.validate(draft).getJSONArray("errors")).hasSize(1);
         assertThat(draft).isEmpty();
@@ -98,7 +108,7 @@ class ConfigValidationServiceTest {
                   ]}
                  ]}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         JSONObject proxy = JSONObject.of("enabled", false, "port", 443);
         JSONObject document = JSONObject.of("starbot", JSONObject.of("proxy", proxy));
@@ -118,7 +128,7 @@ class ConfigValidationServiceTest {
      */
     @Test
     void validatesMapKeysWithKeyMeta() throws Exception {
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         JSONObject owners = JSONObject.of(" ", List.of("123"));
         JSONObject document = JSONObject.of("starbot", JSONObject.of("core", JSONObject.of("command", JSONObject.of("owners", owners))));
@@ -133,26 +143,25 @@ class ConfigValidationServiceTest {
     }
 
     /**
-     * 校验动态选项的当前键名和值，保留可空字段和未启用约束的字段
+     * 校验动态选项的当前键名和值，优先使用静态选项并支持可空字段
      */
     @Test
-    void validatesEnforcedDynamicOptionsAgainstCurrentDraft() throws Exception {
+    void validatesDynamicOptionsAgainstCurrentDraft() throws Exception {
         plugin("choices", """
                 {"title":"Choices","basePath":["starbot","choices"],"groups":[{"id":"main","title":"设置","fields":[
                   {"key":"connection","label":"当前连接","type":"string","nullable":true,
-                   "optionsFrom":{"path":["connections"],"source":"keys","enforce":true}},
-                  {"key":"loose","type":"string","optionsFrom":{"path":["connections"],"source":"keys"}},
+                   "optionsFrom":{"path":["connections"],"source":"keys"}},
                   {"key":"status","type":"any","optionsFrom":{"scope":"document","path":["starbot","choices","catalog","0"],
-                   "source":"values","enforce":true}},
-                  {"key":"index","type":"string","optionsFrom":{"path":["catalog"],"source":"keys","enforce":true}},
+                   "source":"values"}},
+                  {"key":"index","type":"string","optionsFrom":{"path":["catalog"],"source":"keys"}},
                   {"key":"fixed","type":"string","options":[{"label":"固定","value":"fixed"}],
-                   "optionsFrom":{"path":["connections"],"source":"keys","enforce":true}}
+                   "optionsFrom":{"path":["connections"],"source":"keys"}}
                 ]}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         JSONObject choices = JSONObject.of("connection", "local", "connections", JSONObject.of("local121", "localhost"),
-                "loose", "local", "status", 0, "catalog", List.of(JSONObject.of("zero", 0, "disabled", false)),
+                "status", 0, "catalog", List.of(JSONObject.of("zero", 0, "disabled", false)),
                 "index", "0", "fixed", "fixed");
         JSONObject document = JSONObject.of("starbot", JSONObject.of("choices", choices));
 
@@ -178,6 +187,37 @@ class ConfigValidationServiceTest {
     }
 
     /**
+     * 通过动态选项校验默认模型，只有一个模型时允许留空
+     */
+    @Test
+    void validatesDefaultModelAgainstConfiguredModels() throws Exception {
+        plugin("provider", """
+                {"title":"Provider","basePath":["starbot","provider"],"groups":[],"optionContributions":[
+                  {"path":["starbot","core","ai","models","*","provider"],"options":[{"label":"Test","value":"test"}]}
+                ]}
+                """);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
+        ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
+        JSONObject model = JSONObject.of("provider", "test", "base-url", "https://example.com", "api-key", "test-key", "model", "test-model");
+        JSONObject models = JSONObject.of("local", model);
+        JSONObject ai = JSONObject.of("default-model", "", "models", models);
+        JSONObject document = JSONObject.of("starbot", JSONObject.of("core", JSONObject.of("ai", ai)));
+
+        assertThat(validation.validate(document).getJSONArray("errors")).isEmpty();
+
+        models.put("backup", model);
+        assertThat(validation.validate(document).getJSONArray("errors").toJavaList(JSONObject.class))
+                .extracting(issue -> issue.getString("message")).containsExactly("默认模型名称需要填写");
+
+        ai.put("default-model", "backup");
+        assertThat(validation.validate(document).getJSONArray("errors")).isEmpty();
+
+        models.remove("backup");
+        assertThat(validation.validate(document).getJSONArray("errors").toJavaList(JSONObject.class))
+                .extracting(issue -> issue.getString("message")).containsExactly("“默认模型名称”的当前选项已不可用，请重新选择");
+    }
+
+    /**
      * 仅对 Spring 配置及其子项暂缓校验，纯业务字段和不完整的占位符照常校验
      */
     @Test
@@ -189,10 +229,10 @@ class ConfigValidationServiceTest {
                   {"key":"local-email","type":"string","format":"email"},
                   {"key":"mapped","type":"map","springKey":"example.mapped","values":{"type":"integer"}},
                   {"key":"options","type":"map","springKey":"example.options","values":{"type":"string"}},
-                  {"key":"selected","type":"string","optionsFrom":{"path":["options"],"source":"keys","enforce":true}}
+                  {"key":"selected","type":"string","optionsFrom":{"path":["options"],"source":"keys"}}
                 ]}]}
                 """);
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         JSONObject business = JSONObject.of("port", "${PORT:7827}", "local-port", "${PORT}", "local-email", "${EMAIL}",
                 "mapped", JSONObject.of("nested", "${NESTED:1}"), "options", "${OPTIONS}", "selected", "any");
@@ -226,7 +266,7 @@ class ConfigValidationServiceTest {
             fixture = JSON.parseObject(input.readAllBytes()).getJSONObject("fieldParity");
         }
         plugin("field-parity", fixture.getJSONObject("meta").toJSONString());
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory);
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins, Map.of(), Map.of());
         ConfigValidationService validation = new ConfigValidationService(registry, new SpringPropertyBridge(registry));
         JSONObject document = JSONObject.of("starbot", JSONObject.of("field-parity", fixture.getJSONObject("values")));
         assertThat(validation.validate(document).getJSONArray("errors").toJavaList(JSONObject.class))
@@ -240,7 +280,8 @@ class ConfigValidationServiceTest {
      * @param meta 配置元数据
      */
     private void plugin(String name, String meta) throws Exception {
-        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(directory.resolve(name + ".jar")))) {
+        Path path = directory.resolve(name + ".jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(path))) {
             for (String resource : List.of("plugin.json", "config/config.json")) {
                 jar.putNextEntry(new JarEntry(resource));
                 String content = "plugin.json".equals(resource)
@@ -248,6 +289,9 @@ class ConfigValidationServiceTest {
                 jar.write(content.getBytes(StandardCharsets.UTF_8));
                 jar.closeEntry();
             }
+        }
+        try (JarFile jar = new JarFile(path.toFile())) {
+            plugins.add(PluginMetadataReader.read(path, jar));
         }
     }
 }

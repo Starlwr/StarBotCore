@@ -359,7 +359,7 @@ test('条件使用同级字段缺省值', () => {
 });
 
 test('Maven 列表子项读取父列表默认地址，且不写入草稿', () => {
-    const field = {type:'array',default:['https://maven.aliyun.com/repository/public','https://repo1.maven.org/maven2'],items:{type:'string'}};
+    const field = {type:'array',default:['https://mirrors.tencent.com/nexus/repository/maven-public','https://maven.aliyun.com/repository/public','https://repo1.maven.org/maven2'],items:{type:'string'}};
     const parent = ['starbot','core','plugin','maven-base-urls'];
     const fieldMetaAt = path => JSON.stringify(path) === JSON.stringify(parent) ? field : {type:'any'};
     const data = {};
@@ -368,7 +368,7 @@ test('Maven 列表子项读取父列表默认地址，且不写入草稿', () =>
     }
     const values = engine.valueAt(data, field, parent, fieldMetaAt);
     values[0] = 'https://changed.example.com';
-    assert.equal(field.default[0], 'https://maven.aliyun.com/repository/public');
+    assert.equal(field.default[0], 'https://mirrors.tencent.com/nexus/repository/maven-public');
     assert.deepEqual(data, {});
 });
 

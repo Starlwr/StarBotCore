@@ -16,6 +16,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,7 +43,7 @@ class ConfigControllerTest {
      */
     @BeforeEach
     void setUp() throws IOException {
-        registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        registry = new ConfigMetaRegistry(List.of(), Map.of(), Map.of());
         springPropertyBridge = new SpringPropertyBridge(registry);
     }
 
@@ -70,10 +72,6 @@ class ConfigControllerTest {
         ConfigWebEndpoint endpoint = createEndpoint(config);
         try {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/config/api/save") {
-                /**
-                 * 检测是否读取了未通过鉴权的请求正文
-                 * @return 请求输入流
-                 */
                 @NonNull
                 @Override
                 public ServletInputStream getInputStream() {
@@ -96,6 +94,6 @@ class ConfigControllerTest {
      */
     private ConfigWebEndpoint createEndpoint(ConfigService config) {
         return new ConfigWebEndpoint(registry, new ConfigEditService(config, springPropertyBridge),
-                new ConfigActionService(registry, springPropertyBridge), "test-password", false, true, "");
+                new ConfigActionService(registry, springPropertyBridge, null, getClass().getClassLoader()), "test-password", false, true, "");
     }
 }

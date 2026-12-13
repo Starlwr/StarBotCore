@@ -1,47 +1,31 @@
 package com.starlwr.bot.core.plugin;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
-import lombok.Getter;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.annotation.AnnotatedGenericBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
-import org.springframework.beans.factory.config.BeanDefinitionHolder;
-import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.support.BeanDefinitionReaderUtils;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
-import org.springframework.context.annotation.*;
 import org.springframework.context.EnvironmentAware;
 import org.springframework.context.ResourceLoaderAware;
+import org.springframework.context.annotation.*;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.core.io.ResourceLoader;
-import org.springframework.core.Ordered;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.core.type.MethodMetadata;
 import org.springframework.core.type.StandardMethodMetadata;
 import org.springframework.stereotype.Component;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * StarBot 插件加载器
@@ -49,25 +33,41 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAware, BeanDefinitionRegistryPostProcessor {
+public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAware, BeanFactoryAware, BeanDefinitionRegistryPostProcessor {
+    /**
+     * 应用环境
+     */
     private Environment environment;
 
+    /**
+     * 资源加载器
+     */
     private ResourceLoader resourceLoader;
 
+    /**
+     * Spring 条件判定器
+     */
     private Object evaluator;
 
+    /**
+     * Spring 条件判定方法
+     */
     private Method shouldSkipMethod;
 
-    private ClassLoader pluginClassLoader;
+    /**
+     * Bean 工厂
+     */
+    private BeanFactory beanFactory;
 
+    /**
+     * StarBot 插件加载准备
+     */
+    private StarBotPluginPreparation preparation;
+
+    /**
+     * 已加载插件列表
+     */
     private final List<StarBotPlugin> plugins = new ArrayList<>();
-
-    @Getter
-    private final Map<StarBotPluginMeta, List<Dependency>> needDownloadDependencies = new HashMap<>();
-
-    private final Map<String, Class<?>> componentClasses = new HashMap<>();
-
-    private final Pattern jarPattern = Pattern.compile("^(.+)-([\\d.]+[\\w.-]*)\\.jar$");
 
     @Override
     public void setEnvironment(@NonNull Environment environment) {
@@ -80,211 +80,40 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
     }
 
     @Override
-    public void postProcessBeanDefinitionRegistry(@NonNull BeanDefinitionRegistry registry) {
-        List<File> pluginJars = scanJarFiles("plugins");
-
-        List<File> libs = new ArrayList<>();
-        libs.addAll(scanJarFiles("lib"));
-        libs.addAll(scanJarFiles("plugins-lib"));
-
-        Set<String> existingDependencyIds = new HashSet<>();
-        existingDependencyIds.add("com.starlwr:starbot-core");
-        Set<String> artifactIdsWithMetadata = new HashSet<>();
-        Map<String, Set<String>> libraryNamesWithoutMetadata = new HashMap<>();
-        for (File lib : libs) {
-            Matcher matcher = jarPattern.matcher(lib.getName());
-            if (!matcher.matches()) {
-                log.error("无法解析的依赖：{}", lib.getName());
-                continue;
-            }
-
-            String artifactId = matcher.group(1);
-            try {
-                Set<String> libraryIds = getLibraryIds(lib, artifactId);
-                if (libraryIds.isEmpty()) {
-                    libraryNamesWithoutMetadata.computeIfAbsent(artifactId, ignored -> new HashSet<>()).add(lib.getName());
-                } else {
-                    artifactIdsWithMetadata.add(artifactId);
-                    existingDependencyIds.addAll(libraryIds);
-                }
-            } catch (IOException e) {
-                log.error("读取依赖 {} 异常", lib.getName(), e);
-            }
-        }
-
-        log.info("开始注册 StarBot 插件");
-
-        URL[] jarUrls = pluginJars.stream().map(jar -> {
-            try {
-                return jar.toURI().toURL();
-            } catch (Exception e) {
-                log.error("插件 {} 路径转换异常", jar.getName(), e);
-                return null;
-            }
-        }).filter(Objects::nonNull).toArray(URL[]::new);
-        pluginClassLoader = new URLClassLoader(jarUrls, getClass().getClassLoader());
-
-        for (File jar : pluginJars) {
-            try {
-                try (JarFile jarFile = new JarFile(jar)) {
-                    List<Dependency> missingDependencies = new ArrayList<>();
-
-                    StarBotPlugin plugin = new StarBotPlugin();
-                    plugin.setJarFile(jar);
-
-                    Enumeration<JarEntry> entries = jarFile.entries();
-                    while (entries.hasMoreElements()) {
-                        JarEntry entry = entries.nextElement();
-
-                        if ("plugin.json".equals(entry.getName())) {
-                            try (InputStream input = jarFile.getInputStream(entry)) {
-                                String json = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                                plugin.setMeta(JSON.parseObject(json, StarBotPluginMeta.class));
-                            }
-                        } else if ("dependency.json".equals(entry.getName())) {
-                            try (InputStream input = jarFile.getInputStream(entry)) {
-                                String json = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                                JSONObject dependencyInfo = JSON.parseObject(json);
-                                plugin.setDependencies(dependencyInfo.getList("dependencies", Dependency.class));
-                                plugin.setPluginDependencies(dependencyInfo.getList("plugins", Dependency.class));
-                                missingDependencies.addAll(plugin.getDependencies().stream()
-                                        .filter(dependency -> !existingDependencyIds.contains(dependency.getId())
-                                                && !matchesLibraryName(dependency, artifactIdsWithMetadata, libraryNamesWithoutMetadata))
-                                        .toList());
-                            }
-                        } else if (entry.getName().endsWith(".class")) {
-                            if (!entry.getName().contains("META-INF") && !entry.getName().contains("module-info") && !entry.getName().contains("package-info") && !entry.getName().contains("$")) {
-                                String className = entry.getName().replace('/', '.').replace(".class", "");
-                                plugin.getComponentClassNames().add(className);
-                            }
-                        }
-                    }
-
-                    if (plugin.getMeta() != null) {
-                        needDownloadDependencies.put(plugin.getMeta(), missingDependencies);
-                        plugins.add(plugin);
-
-                        StarBotPluginMeta meta = plugin.getMeta();
-                        log.info("已注册插件 {} v{} --{}：{}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
-                    }
-                }
-            } catch (Exception e) {
-                log.error("插件 {} 注册异常", jar.getName(), e);
-            }
-        }
-
-        sortPlugins();
-
-        if (needDownloadDependencies.values().stream().allMatch(CollectionUtils::isEmpty)) {
-            log.info("开始加载 StarBot 插件");
-
-            for (String beanDefinitionName : registry.getBeanDefinitionNames()) {
-                componentClasses.put(beanDefinitionName, getClassByBeanDefinition(registry.getBeanDefinition(beanDefinitionName)));
-            }
-
-            for (StarBotPlugin plugin : plugins) {
-                for (String className : plugin.getComponentClassNames()) {
-                    try {
-                        Class<?> clazz = Class.forName(className, false, pluginClassLoader);
-
-                        if (!clazz.isInterface() && !Modifier.isAbstract(clazz.getModifiers()) && clazz.isAnnotationPresent(StarBotComponent.class)) {
-                            log.debug("加载 StarBot 组件：{} - {}", plugin.getJarFile().getName(), clazz.getName());
-                            plugin.getComponentClasses().add(clazz);
-                        }
-                    } catch (Exception e) {
-                        log.error("加载 StarBot 组件 {} - {} 异常", plugin.getJarFile().getName(), className, e);
-                    }
-                }
-
-                if (CollectionUtils.isNotEmpty(plugin.getComponentClasses())) {
-                    for (Class<?> clazz : plugin.getComponentClasses()) {
-                        AnnotatedGenericBeanDefinition beanDefinition = new AnnotatedGenericBeanDefinition(clazz);
-                        String beanDefinitionName = new AnnotationBeanNameGenerator().generateBeanName(beanDefinition, registry);
-                        AnnotationConfigUtils.processCommonDefinitionAnnotations(beanDefinition);
-
-                        AnnotatedTypeMetadata metadata = beanDefinition.getMetadata();
-
-                        if (metadata.isAnnotated(RemoveBeanDefinition.class.getName())) {
-                            Map<String, Object> attributes = metadata.getAnnotationAttributes(RemoveBeanDefinition.class.getName());
-                            if (attributes != null) {
-                                String[] names = (String[]) attributes.get("name");
-                                for (String name : names) {
-                                    if (registry.containsBeanDefinition(name)) {
-                                        registry.removeBeanDefinition(name);
-                                        log.debug("StarBot 组件：{} - {} 根据名称移除类定义：{}", plugin.getJarFile().getName(), clazz.getName(), name);
-                                    }
-                                }
-                                Class<?>[] types = (Class<?>[]) attributes.get("type");
-                                for (Class<?> type : types) {
-                                    for (String name: new HashSet<>(componentClasses.keySet())) {
-                                        if (type.isAssignableFrom(componentClasses.get(name)) && registry.containsBeanDefinition(name)) {
-                                            registry.removeBeanDefinition(name);
-                                            componentClasses.remove(name);
-                                            log.debug("StarBot 组件：{} - {} 根据类型 {} 移除类定义：{}", plugin.getJarFile().getName(), clazz.getName(), type.getName(), name);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        componentClasses.put(beanDefinitionName, clazz);
-
-                        if (metadata.isAnnotated(Profile.class.getName())) {
-                            Map<String, Object> attributes = metadata.getAnnotationAttributes(Profile.class.getName());
-                            if (attributes != null) {
-                                String[] profiles = (String[]) attributes.get("value");
-                                if (!environment.acceptsProfiles(Profiles.of(profiles))) {
-                                    log.debug("StarBot 组件：{} - {} 不匹配 @Profile 条件：{}，不注册至 Spring 容器中", plugin.getJarFile().getName(), clazz.getName(), Arrays.toString(profiles));
-                                    continue;
-                                }
-                            }
-                        }
-
-                        if (shouldSkip(registry, beanDefinition)) {
-                            log.debug("StarBot 组件：{} - {} 不满足 @Condition 条件，不注册至 Spring 容器中", plugin.getJarFile().getName(), clazz.getName());
-                            continue;
-                        }
-
-                        if (metadata.isAnnotated(Scope.class.getName())) {
-                            Map<String, Object> attributes = metadata.getAnnotationAttributes(Scope.class.getName());
-                            if (attributes != null) {
-                                String scope = (String) attributes.get("value");
-                                if ("prototype".equals(scope)) {
-                                    beanDefinition.setScope(BeanDefinition.SCOPE_PROTOTYPE);
-                                }
-                            }
-                        }
-
-                        BeanDefinitionReaderUtils.registerBeanDefinition(new BeanDefinitionHolder(beanDefinition, beanDefinitionName), registry);
-                    }
-
-                    StarBotPluginMeta meta = plugin.getMeta();
-                    log.info("已加载插件 {} v{} --{}：{}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
-                } else {
-                    log.warn("插件 {} v{} --{}：{} 没有可加载的组件，将跳过加载", plugin.getMeta().getName(), plugin.getMeta().getVersion(), plugin.getMeta().getAuthor(), plugin.getMeta().getDescription());
-                }
-            }
-        } else {
-            return;
-        }
-
-        AnnotationConfigUtils.registerAnnotationConfigProcessors(registry);
-        new ConfigurationClassPostProcessor().postProcessBeanDefinitionRegistry(registry);
-
-        plugins.removeIf(plugin -> CollectionUtils.isEmpty(plugin.getComponentClasses()));
-        if (CollectionUtils.isEmpty(plugins)) {
-            log.info("没有需要加载的 StarBot 插件");
-        } else {
-            log.info("成功加载了 {} 个 StarBot 插件", plugins.size());
-        }
+    public void setBeanFactory(@NonNull BeanFactory beanFactory) {
+        this.beanFactory = beanFactory;
     }
 
     @Override
-    public void postProcessBeanFactory(@NonNull ConfigurableListableBeanFactory beanFactory) {
-        StarBotClassLoader starBotClassLoader = new StarBotClassLoader(pluginClassLoader, beanFactory.getBeanClassLoader());
-        beanFactory.setBeanClassLoader(starBotClassLoader);
-        Thread.currentThread().setContextClassLoader(starBotClassLoader);
-        BeanDefinitionRegistryPostProcessor.super.postProcessBeanFactory(beanFactory);
+    public void postProcessBeanDefinitionRegistry(@NonNull BeanDefinitionRegistry registry) {
+        // 读取可加载的插件列表
+        preparation = beanFactory.getBeanProvider(StarBotPluginPreparation.class).getIfAvailable();
+        if (preparation == null || preparation.getClassLoader() == null) {
+            throw new IllegalStateException("StarBot 插件尚未准备完成");
+        }
+
+        List<StarBotPlugin> candidates = preparation.getPreparedPlugins();
+        if (CollectionUtils.isEmpty(candidates)) {
+            log.info("没有需要加载的 StarBot 插件");
+            return;
+        }
+
+        log.info("开始加载 StarBot 插件");
+
+        // 逐个注册插件组件，记录成功注册组件的插件
+        for (StarBotPlugin plugin : candidates) {
+            if (registerPluginComponents(registry, plugin)) {
+                plugins.add(plugin);
+            }
+        }
+
+        // 由 Spring 解析后注册的插件类
+        if (CollectionUtils.isEmpty(plugins)) {
+            log.info("没有需要加载的 StarBot 插件");
+        } else {
+            beanFactory.getBean(AnnotationConfigUtils.CONFIGURATION_ANNOTATION_PROCESSOR_BEAN_NAME, ConfigurationClassPostProcessor.class).processConfigBeanDefinitions(registry);
+            log.info("成功加载了 {} 个 StarBot 插件", plugins.size());
+        }
     }
 
     /**
@@ -296,254 +125,84 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
     }
 
     /**
-     * 获取依赖 JAR 中与文件名对应的 Maven 坐标
-     * @param lib 依赖 JAR
-     * @param artifactId 文件名中的构件名称
-     * @return 依赖坐标集合
+     * 注册单个插件的组件
+     * @param registry Bean 定义注册表
+     * @param plugin 插件
+     * @return 是否至少注册了一个组件
      */
-    private Set<String> getLibraryIds(File lib, String artifactId) throws IOException {
-        String prefix = "META-INF/maven/";
-        String suffix = "/" + artifactId + "/pom.properties";
-        try (JarFile jar = new JarFile(lib)) {
-            return jar.stream().map(JarEntry::getName)
-                    .filter(name -> name.startsWith(prefix) && name.endsWith(suffix) && name.length() > prefix.length() + suffix.length())
-                    .map(name -> name.substring(prefix.length(), name.length() - suffix.length()) + ":" + artifactId)
-                    .collect(Collectors.toSet());
-        }
-    }
-
-    /**
-     * 根据文件名匹配缺少 Maven 元数据的依赖
-     * @param dependency 插件声明的依赖
-     * @param artifactIdsWithMetadata 已识别 Maven 坐标的构件名称集合
-     * @param libraryNamesWithoutMetadata 缺少 Maven 元数据的构件与文件名映射
-     * @return 是否找到匹配的依赖文件
-     */
-    private boolean matchesLibraryName(Dependency dependency, Set<String> artifactIdsWithMetadata,
-                                       Map<String, Set<String>> libraryNamesWithoutMetadata) {
-        String artifactId = dependency.getArtifactId();
-        Set<String> names = libraryNamesWithoutMetadata.getOrDefault(artifactId, Set.of());
-        if (artifactIdsWithMetadata.contains(artifactId)) {
-            return names.contains(artifactId + "-" + dependency.getVersion() + ".jar");
-        }
-        return !names.isEmpty();
-    }
-
-    /**
-     * 扫描目录中的依赖列表
-     * @param path 目录
-     * @return 依赖列表
-     */
-    private List<File> scanJarFiles(String path) {
-        try {
-            File pluginDir = new File(path);
-            if (pluginDir.exists() && pluginDir.isDirectory()) {
-                File[] jars = pluginDir.listFiles((dir, name) -> name.endsWith(".jar"));
-                if (jars != null) {
-                    return Arrays.asList(jars);
+    private boolean registerPluginComponents(BeanDefinitionRegistry registry, StarBotPlugin plugin) {
+        // 读取插件类，发现组件后立即尝试注册
+        List<Class<?>> registered = new ArrayList<>();
+        boolean hasCandidate = false;
+        boolean classLoadFailed = false;
+        String fileName = plugin.getJarFile().getName();
+        for (String className : plugin.getComponentClassNames()) {
+            Class<?> clazz;
+            try {
+                clazz = Class.forName(className, false, preparation.getClassLoader());
+                if (clazz.isInterface() || Modifier.isAbstract(clazz.getModifiers()) || !clazz.isAnnotationPresent(StarBotComponent.class)) {
+                    continue;
                 }
+            } catch (Exception | LinkageError e) {
+                classLoadFailed = true;
+                log.error("加载 StarBot 组件 {} - {} 异常", fileName, className, e);
+                continue;
             }
-        } catch (Exception e) {
-            log.error("扫描依赖包列表异常", e);
+
+            hasCandidate = true;
+            log.debug("加载 StarBot 组件：{} - {}", fileName, clazz.getName());
+            if (registerComponent(registry, fileName, clazz)) {
+                registered.add(clazz);
+            }
         }
 
-        return new ArrayList<>();
+        // 保存成功注册的组件并输出插件加载结果
+        plugin.setComponentClasses(registered);
+        if (CollectionUtils.isEmpty(registered)) {
+            String reason = classLoadFailed ? "组件加载失败" : hasCandidate ? "无满足注册条件的组件" : "无可注册的组件";
+            preparation.recordRegistrationFailure(plugin, reason);
+            log.error("已跳过加载插件 {}：{}", fileName, reason);
+            return false;
+        }
+
+        StarBotPluginMeta meta = plugin.getMeta();
+        log.info("已加载插件 {} v{} --{}：{}", meta.getName(), meta.getVersion(), meta.getAuthor(), meta.getDescription());
+        return true;
     }
 
     /**
-     * 插件列表拓扑排序
+     * 检查注册条件并注册组件的 Bean 定义
+     * @param registry Bean 定义注册表
+     * @param fileName 插件文件名
+     * @param clazz 组件类
+     * @return 是否成功注册组件
      */
-    public void sortPlugins() {
-        // 移除重复插件
-        Map<String, StarBotPlugin> latestMap = new HashMap<>();
-
-        for (StarBotPlugin plugin : plugins) {
-            String pluginId = plugin.getId();
-            if (latestMap.containsKey(pluginId)) {
-                log.error("检测到存在重复插件：{}，仅保留较新版本", pluginId);
-            }
-
-            latestMap.put(pluginId, plugin);
+    private boolean registerComponent(BeanDefinitionRegistry registry, String fileName, Class<?> clazz) {
+        // 生成 Bean 定义并判断注册条件
+        AnnotatedGenericBeanDefinition beanDefinition = new AnnotatedGenericBeanDefinition(clazz);
+        String beanName = new AnnotationBeanNameGenerator().generateBeanName(beanDefinition, registry);
+        AnnotationConfigUtils.processCommonDefinitionAnnotations(beanDefinition);
+        if (shouldSkip(registry, beanDefinition)) {
+            log.debug("StarBot 组件：{} - {} 不满足 @Conditional 条件，不注册至 Spring 容器中", fileName, clazz.getName());
+            return false;
         }
 
-        plugins.clear();
-        plugins.addAll(latestMap.values());
-
-        if (CollectionUtils.isEmpty(plugins)) {
-            return;
+        // 移除被替换的 Bean 定义，设置作用域并注册组件
+        AnnotatedTypeMetadata metadata = beanDefinition.getMetadata();
+        removeBeanDefinitions(registry, fileName, clazz, metadata.getAnnotationAttributes(RemoveBeanDefinition.class.getName()));
+        Map<String, Object> scope = metadata.getAnnotationAttributes(Scope.class.getName());
+        if (scope != null && BeanDefinition.SCOPE_PROTOTYPE.equals(scope.get("value"))) {
+            beanDefinition.setScope(BeanDefinition.SCOPE_PROTOTYPE);
         }
-
-        // 移除缺失前置依赖插件的插件
-        boolean changed;
-        do {
-            changed = false;
-            Set<String> existsPluginIds = plugins.stream().map(StarBotPlugin::getId).collect(Collectors.toSet());
-
-            Iterator<StarBotPlugin> it = plugins.iterator();
-            while (it.hasNext()) {
-                StarBotPlugin plugin = it.next();
-
-                for (Dependency dependency: plugin.getPluginDependencies()) {
-                    if (!existsPluginIds.contains(dependency.getId())) {
-                        log.error("未安装插件 {} 的前置依赖插件 {}，无法加载该插件", plugin.getId(), dependency.getId());
-                        it.remove();
-                        changed = true;
-                        break;
-                    }
-                }
-            }
-        } while (changed);
-
-        if (CollectionUtils.isEmpty(plugins)) {
-            return;
-        }
-
-        // 构建依赖图
-        Map<String, List<String>> graph = new HashMap<>();
-        Map<String, Integer> indegree = new HashMap<>();
-
-        for (StarBotPlugin plugin: plugins) {
-            String pluginId = plugin.getId();
-            graph.put(pluginId, new ArrayList<>());
-            indegree.put(pluginId, 0);
-        }
-
-        for (StarBotPlugin plugin : plugins) {
-            String pluginId = plugin.getId();
-
-            for (Dependency dependency : plugin.getPluginDependencies()) {
-                graph.get(dependency.getId()).add(pluginId);
-                indegree.put(pluginId, indegree.get(pluginId) + 1);
-            }
-        }
-
-        // 拓扑排序
-        Queue<String> queue = new LinkedList<>();
-        for (Map.Entry<String, Integer> entry : indegree.entrySet()) {
-            if (entry.getValue() == 0) {
-                queue.offer(entry.getKey());
-            }
-        }
-
-        List<String> sortedIds = new ArrayList<>();
-
-        while (CollectionUtils.isNotEmpty(queue)) {
-            String id = queue.poll();
-            sortedIds.add(id);
-
-            for (String next : graph.get(id)) {
-                indegree.put(next, indegree.get(next) - 1);
-                if (indegree.get(next) == 0) {
-                    queue.offer(next);
-                }
-            }
-        }
-
-        // 循环依赖检测
-        if (sortedIds.size() != plugins.size()) {
-            List<List<String>> cycles = findAllCycles(graph);
-
-            log.error("插件间存在循环依赖，无法加载以下插件：\n{}", cycles.stream().map(this::getCycleGraph).collect(Collectors.joining("\n")));
-
-            Set<String> nodesInCycles = cycles.stream().flatMap(Collection::stream).collect(Collectors.toSet());
-            plugins.removeIf(plugin -> nodesInCycles.contains(plugin.getId()));
-
-            sortPlugins();
-            return;
-        }
-
-        // 排序原插件列表
-        Map<String, StarBotPlugin> finalMap = plugins.stream().collect(Collectors.toMap(StarBotPlugin::getId, plugin -> plugin));
-
-        plugins.clear();
-        for (String name : sortedIds) {
-            StarBotPlugin plugin = finalMap.get(name);
-            if (plugin != null) {
-                plugins.add(plugin);
-            }
-        }
+        registry.registerBeanDefinition(beanName, beanDefinition);
+        return true;
     }
 
     /**
-     * 查找所有循环依赖链
-     * @param graph 依赖图
-     * @return 循环依赖链列表
-     */
-    private List<List<String>> findAllCycles(Map<String, List<String>> graph) {
-        List<List<String>> cycles = new ArrayList<>();
-        Set<String> visited = new HashSet<>();
-        Set<String> stack = new HashSet<>();
-
-        for (String node : graph.keySet()) {
-            dfsCycle(node, graph, visited, stack, new ArrayList<>(), cycles);
-        }
-
-        return cycles;
-    }
-
-    /**
-     * DFS 查找循环依赖
-     * @param node 当前节点
-     * @param graph 依赖图
-     * @param visited 已访问节点
-     * @param stack 当前递归栈
-     * @param path 当前路径
-     * @param cycles 循环依赖列表
-     */
-    private void dfsCycle(String node, Map<String, List<String>> graph, Set<String> visited, Set<String> stack, List<String> path, List<List<String>> cycles) {
-        if (stack.contains(node)) {
-            int idx = path.indexOf(node);
-            if (idx != -1) {
-                List<String> cycle = path.subList(idx, path.size());
-                cycles.add(new ArrayList<>(cycle));
-            }
-            return;
-        }
-
-        if (visited.contains(node)) {
-            return;
-        }
-
-        visited.add(node);
-        stack.add(node);
-        path.add(node);
-
-        for (String next : graph.get(node)) {
-            dfsCycle(next, graph, visited, stack, path, cycles);
-        }
-
-        stack.remove(node);
-        path.remove(path.size() - 1);
-    }
-
-    /**
-     * 生成循环依赖图
-     * @param cycle 循环依赖节点列表
-     * @return 循环依赖图
-     */
-    private String getCycleGraph(List<String> cycle) {
-        StringBuilder message = new StringBuilder();
-        boolean singleNode = cycle.size() == 1;
-
-        for(int i = 0; i < cycle.size(); ++i) {
-            String node = cycle.get(i);
-            if (i == 0) {
-                message.append(String.format(singleNode ? "┌──->──┐%n" : "┌─────┐%n"));
-            } else {
-                message.append(String.format("%s     ↓%n", "↑"));
-            }
-            message.append(String.format("%s  %s%n", "|", node));
-        }
-
-        message.append(String.format(singleNode ? "└──<-──┘%n" : "└─────┘%n"));
-        return message.toString();
-    }
-
-    /**
-     * 判断类是否满足 @Condition 条件
-     * @param registry BeanDefinitionRegistry 实例
-     * @param beanDefinition 类定义
-     * @return 类是否满足 @Condition 条件
+     * 检查组件是否满足 @Conditional 条件
+     * @param registry Bean 定义注册表
+     * @param beanDefinition Bean 定义
+     * @return 组件是否满足 @Conditional 条件
      */
     private boolean shouldSkip(BeanDefinitionRegistry registry, AnnotatedBeanDefinition beanDefinition) {
         if (evaluator == null || shouldSkipMethod == null) {
@@ -567,10 +226,57 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
         }
 
         try {
-            return (boolean) shouldSkipMethod.invoke(evaluator, beanDefinition.getMetadata(), ConfigurationCondition.ConfigurationPhase.REGISTER_BEAN);
+            return (boolean) shouldSkipMethod.invoke(evaluator, beanDefinition.getMetadata(), ConfigurationCondition.ConfigurationPhase.PARSE_CONFIGURATION) || (boolean) shouldSkipMethod.invoke(evaluator, beanDefinition.getMetadata(), ConfigurationCondition.ConfigurationPhase.REGISTER_BEAN);
         } catch (Exception e) {
             throw new RuntimeException("调用 ConditionEvaluator.shouldSkip 失败", e);
         }
+    }
+
+    /**
+     * 移除插件组件声明的 Bean 定义
+     * @param registry Bean 定义注册表
+     * @param fileName 插件文件名
+     * @param componentClass 插件组件类
+     * @param attributes 移除注解属性映射
+     */
+    private void removeBeanDefinitions(BeanDefinitionRegistry registry, String fileName, Class<?> componentClass, Map<String, Object> attributes) {
+        if (attributes == null) {
+            return;
+        }
+
+        // 收集匹配的 Bean 定义，优先记录按名称匹配的结果
+        Map<String, Class<?>> removals = new LinkedHashMap<>();
+        for (String name : (String[]) attributes.get("name")) {
+            removals.put(name, null);
+        }
+        Class<?>[] types = (Class<?>[]) attributes.get("type");
+        if (types.length > 0) {
+            for (String name : registry.getBeanDefinitionNames()) {
+                if (removals.containsKey(name)) {
+                    continue;
+                }
+
+                Class<?> beanType = getClassByBeanDefinition(registry.getBeanDefinition(name));
+                if (beanType != null) {
+                    Arrays.stream(types)
+                            .filter(type -> type.isAssignableFrom(beanType))
+                            .findFirst()
+                            .ifPresent(type -> removals.put(name, type));
+                }
+            }
+        }
+
+        // 移除 Bean 定义并打印日志
+        removals.forEach((name, type) -> {
+            if (registry.containsBeanDefinition(name)) {
+                registry.removeBeanDefinition(name);
+                if (type == null) {
+                    log.debug("StarBot 组件：{} - {} 根据名称移除类定义：{}", fileName, componentClass.getName(), name);
+                } else {
+                    log.debug("StarBot 组件：{} - {} 根据类型 {} 移除类定义：{}", fileName, componentClass.getName(), type.getName(), name);
+                }
+            }
+        });
     }
 
     /**
@@ -586,7 +292,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
 
         if (beanDefinition.getBeanClassName() != null) {
             try {
-                clazz = Class.forName(beanDefinition.getBeanClassName(), false, getClass().getClassLoader());
+                clazz = Class.forName(beanDefinition.getBeanClassName(), false, preparation.getClassLoader());
             } catch (Exception ignored) {
             }
 
@@ -600,7 +306,7 @@ public class StarBotPluginLoader implements EnvironmentAware, ResourceLoaderAwar
             return metadata.getIntrospectedMethod().getReturnType();
         } else if (source instanceof MethodMetadata metadata) {
             try {
-                return Class.forName(metadata.getReturnTypeName(), false, getClass().getClassLoader());
+                return Class.forName(metadata.getReturnTypeName(), false, preparation.getClassLoader());
             } catch (Exception ignored) {
             }
         }

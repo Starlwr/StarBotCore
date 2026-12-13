@@ -2,8 +2,11 @@ package com.starlwr.bot.core.message;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.http.HttpService;
+import com.starlwr.bot.core.plugin.PluginClassLoaderContext;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
@@ -23,7 +26,9 @@ import java.util.function.Predicate;
  */
 @Slf4j
 @Service
-public class StarBotMessageSender {
+public class StarBotMessageSender implements BeanClassLoaderAware {
+    private ClassLoader classLoader;
+
     private final HttpService http;
 
     private final StarBotSenderService senderService;
@@ -38,6 +43,11 @@ public class StarBotMessageSender {
     public StarBotMessageSender(HttpService http, StarBotSenderService senderService) {
         this.http = http;
         this.senderService = senderService;
+    }
+
+    @Override
+    public void setBeanClassLoader(@NonNull ClassLoader classLoader) {
+        this.classLoader = classLoader;
     }
 
     /**
@@ -86,7 +96,9 @@ public class StarBotMessageSender {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
                     Message message = queue.take();
-                    doSend(sender, message);
+                    try (PluginClassLoaderContext ignored = PluginClassLoaderContext.open(classLoader)) {
+                        doSend(sender, message);
+                    }
                     Thread.sleep(delay);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();

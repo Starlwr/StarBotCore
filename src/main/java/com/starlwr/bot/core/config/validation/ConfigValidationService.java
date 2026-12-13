@@ -12,8 +12,6 @@ import org.apache.commons.lang3.math.NumberUtils;
 
 import java.util.*;
 
-import static com.starlwr.bot.core.config.validation.ConfigValueUtil.*;
-
 /**
  * 配置校验服务
  */
@@ -57,13 +55,13 @@ public class ConfigValidationService {
         // 检查用户填写的重复属性，再补充页面默认值
         List<JSONObject> errors = new ArrayList<>();
         List<JSONObject> warnings = new ArrayList<>();
-        Object accessPassword = getValue(effective, ConfigPasswordUtil.PASSWORD_PATH);
+        Object accessPassword = ConfigValueUtil.getValue(effective, ConfigPasswordUtil.PASSWORD_PATH);
         for (SpringPropertyBridge.Duplicate duplicate : springPropertyBridge.duplicates(effective.get("advanced"))) {
             errors.add(JSONObject.of("path", new JSONArray(duplicate.getFirst()), "relatedPath", new JSONArray(duplicate.getSecond()),
                     "code", "duplicateSpringProperty", "message", duplicate.message()));
         }
         for (ConfigMetaRegistry.Declaration declaration : registry.getDeclarations()) {
-            applyDefault(effective, declaration.getPath(), declaration.getField());
+            ConfigValueUtil.applyDefault(effective, declaration.getPath(), declaration.getField());
         }
 
         // 根据各模块的规则校验字段，记录错误所属的模块和分组
@@ -71,11 +69,12 @@ public class ConfigValidationService {
             Map<String, Object> defaults = getDefaults(declaration.getSiblings());
             List<Object> path = declaration.getPath();
             if ("core".equals(declaration.getTab()) && ConfigPasswordUtil.PASSWORD_PATH.equals(path)
-                    && accessPassword != UNSET && !(accessPassword instanceof String)) {
+                    && accessPassword != ConfigValueUtil.UNSET && !(accessPassword instanceof String)) {
                 addIssue(errors, declaration, path, "访问密码必须为文本");
                 continue;
             }
-            visit(declaration.getField(), path, effective, getValue(effective, path.subList(0, path.size() - 1)), defaults, declaration, errors, warnings, 0);
+            visit(declaration.getField(), path, effective, ConfigValueUtil.getValue(effective, path.subList(0, path.size() - 1)),
+                    defaults, declaration, errors, warnings, 0);
         }
 
         // 根据路径、消息和来源去除重复的错误及警告
@@ -100,8 +99,8 @@ public class ConfigValidationService {
         Map<String, Object> defaults = new LinkedHashMap<>();
         for (Object item : fields) {
             JSONObject field = (JSONObject) item;
-            if (getDefault(field) != UNSET) {
-                defaults.put(field.getString("key"), normalizeString(getDefault(field), field.get("type")));
+            if (ConfigValueUtil.getDefault(field) != ConfigValueUtil.UNSET) {
+                defaults.put(field.getString("key"), ConfigValueUtil.normalizeString(ConfigValueUtil.getDefault(field), field.get("type")));
             }
         }
         return defaults;
@@ -131,11 +130,11 @@ public class ConfigValidationService {
         }
 
         // 取得字段的填写值或默认值，判断是否需要校验
-        Object raw = getValue(parent, List.of(path.get(path.size() - 1)));
-        if (raw == UNSET && field.getBooleanValue("suggestionConflict")) {
+        Object raw = ConfigValueUtil.getValue(parent, List.of(path.get(path.size() - 1)));
+        if (raw == ConfigValueUtil.UNSET && field.getBooleanValue("suggestionConflict")) {
             return;
         }
-        Object value = normalizeString(raw == UNSET ? getDefault(field) : raw, field.get("type"));
+        Object value = ConfigValueUtil.normalizeString(raw == ConfigValueUtil.UNSET ? ConfigValueUtil.getDefault(field) : raw, field.get("type"));
         if (ConfigPasswordUtil.PASSWORD_PATH.equals(path) && "core".equals(declaration.getTab()) && ConfigPasswordUtil.isEncoded(value)) {
             return;
         }
@@ -148,8 +147,8 @@ public class ConfigValidationService {
         // 确认路径上的父节点仍为对象或列表
         for (int i = 1; i < path.size(); i++) {
             List<Object> ancestorPath = path.subList(0, i);
-            Object ancestor = getValue(document, ancestorPath);
-            if (ancestor == UNSET) {
+            Object ancestor = ConfigValueUtil.getValue(document, ancestorPath);
+            if (ancestor == ConfigValueUtil.UNSET) {
                 break;
             }
             boolean indexed = path.get(i) instanceof Integer;
@@ -160,11 +159,11 @@ public class ConfigValidationService {
         }
 
         // 检查必填字段，再执行元数据中的校验规则
-        String label = getString(field, "label", path.get(path.size() - 1).toString());
-        boolean deferred = isSpringPlaceholder(value, path, springPaths);
+        String label = ConfigValueUtil.getString(field, "label", path.get(path.size() - 1).toString());
+        boolean deferred = ConfigValueUtil.isSpringPlaceholder(value, path, springPaths);
         boolean required = field.getBooleanValue("required")
                 || Boolean.TRUE.equals(ConfigRules.evaluateCondition(field.getJSONObject("requiredWhen"), context)) && field.containsKey("requiredWhen");
-        if (required && (value == UNSET || value == null || "".equals(value))) {
+        if (required && (value == ConfigValueUtil.UNSET || value == null || "".equals(value))) {
             addIssue(errors, declaration, path, label + "需要填写");
         }
         JSONArray rules = field.getJSONArray("validators");
@@ -173,10 +172,10 @@ public class ConfigValidationService {
                 JSONObject rule = (JSONObject) item;
                 String name = rule.getString("rule");
                 if (Set.of("required", "requiredWhen", "forbiddenWhen").contains(name)
-                        || value != UNSET && value != null && !deferred) {
+                        || value != ConfigValueUtil.UNSET && value != null && !deferred) {
                     try {
                         if (!ConfigRules.check(value, rule, context)) {
-                            addIssue(errors, declaration, path, getString(rule, "message", label + "未通过 " + name + " 校验"));
+                            addIssue(errors, declaration, path, ConfigValueUtil.getString(rule, "message", label + "未通过 " + name + " 校验"));
                         }
                     } catch (RuntimeException e) {
                         addIssue(errors, declaration, path, label + "无法执行 " + name + " 校验，请检查值和规则参数");
@@ -186,7 +185,7 @@ public class ConfigValidationService {
         }
 
         // 跳过未填写的值，把 Spring 占位符留到启动时解析
-        if (value == UNSET) {
+        if (value == ConfigValueUtil.UNSET) {
             return;
         }
         if (deferred) {
@@ -205,9 +204,9 @@ public class ConfigValidationService {
         if (types.stream().noneMatch(type -> switch (type.toString()) {
             case "any" -> true;
             case "string" -> value instanceof String;
-            case "integer" -> value instanceof Number && toDecimal(value).stripTrailingZeros().scale() <= 0;
+            case "integer" -> value instanceof Number && ConfigValueUtil.toDecimal(value).stripTrailingZeros().scale() <= 0;
             case "number" -> value instanceof Number;
-            case "duration" -> parseDuration(value) != null;
+            case "duration" -> ConfigValueUtil.parseDuration(value) != null;
             case "boolean" -> value instanceof Boolean;
             case "object", "map" -> value instanceof Map<?, ?>;
             case "array" -> value instanceof List<?>;
@@ -230,12 +229,11 @@ public class ConfigValidationService {
             }
         }
         JSONArray options = field.getJSONArray("options");
-        if (options != null && options.stream().noneMatch(item -> isEqual(((JSONObject) item).get("value"), value))) {
+        if (options != null && options.stream().noneMatch(item -> ConfigValueUtil.isEqual(((JSONObject) item).get("value"), value))) {
             addIssue(errors, declaration, path, "请选择有效的" + label);
         }
         JSONObject optionsFrom = field.getJSONObject("optionsFrom");
-        if (options == null && optionsFrom != null && optionsFrom.getBooleanValue("enforce")
-                && !matchesDynamicOption(value, optionsFrom, context)) {
+        if (options == null && optionsFrom != null && !matchesDynamicOption(value, optionsFrom, context)) {
             addIssue(errors, declaration, path, "“" + label + "”的当前选项已不可用，请重新选择");
         }
         if (field.containsKey("format") && !ConfigRules.isValidFormat(value, field.getString("format"))) {
@@ -248,12 +246,14 @@ public class ConfigValidationService {
             Map<String, Object> childDefaults = getDefaults(fields);
             for (Object child : fields) {
                 JSONObject definition = (JSONObject) child;
-                visit(definition, appendPath(path, definition.getString("key")), document, value, childDefaults, declaration, errors, warnings, depth + 1);
+                visit(definition, ConfigValueUtil.appendPath(path, definition.getString("key")), document, value,
+                        childDefaults, declaration, errors, warnings, depth + 1);
             }
         }
         if (types.contains("array") && value instanceof List<?> list) {
             for (int i = 0; i < list.size(); i++) {
-                visit(field.getJSONObject("items"), appendPath(path, i), document, value, Map.of(), declaration, errors, warnings, depth + 1);
+                visit(field.getJSONObject("items"), ConfigValueUtil.appendPath(path, i), document, value,
+                        Map.of(), declaration, errors, warnings, depth + 1);
             }
         }
 
@@ -272,15 +272,16 @@ public class ConfigValidationService {
                     Map<String, Object> keyDocument = Map.of("key", key);
                     visit(keyMeta, keyPath, keyDocument, keyDocument, Map.of(), declaration, keyErrors, keyWarnings, depth + 1);
                     for (JSONObject issue : keyErrors) {
-                        issue.put("path", appendPath(path, key));
+                        issue.put("path", ConfigValueUtil.appendPath(path, key));
                     }
                     for (JSONObject issue : keyWarnings) {
-                        issue.put("path", appendPath(path, key));
+                        issue.put("path", ConfigValueUtil.appendPath(path, key));
                     }
                     errors.addAll(keyErrors);
                     warnings.addAll(keyWarnings);
                 }
-                visit(field.getJSONObject("values"), appendPath(path, key), document, value, Map.of(), declaration, errors, warnings, depth + 1);
+                visit(field.getJSONObject("values"), ConfigValueUtil.appendPath(path, key), document, value,
+                        Map.of(), declaration, errors, warnings, depth + 1);
             }
         }
     }
@@ -305,15 +306,15 @@ public class ConfigValidationService {
      */
     private static boolean matchesDynamicOption(Object value, JSONObject optionsFrom, ConfigRules.Context context) {
         // 根据作用域和路径读取候选值来源
-        String scope = getString(optionsFrom, "scope", "parent");
+        String scope = ConfigValueUtil.getString(optionsFrom, "scope", "parent");
         JSONArray path = optionsFrom.getJSONArray("path");
         Object source = context.scope(scope);
         for (Object part : path) {
             if (source instanceof List<?> list) {
                 int index = optionIndex(part, list.size());
-                source = index < 0 ? UNSET : list.get(index);
+                source = index < 0 ? ConfigValueUtil.UNSET : list.get(index);
             } else {
-                source = getValue(source, List.of(part));
+                source = ConfigValueUtil.getValue(source, List.of(part));
             }
         }
         if (context.defersPlaceholder(source, scope, path)) {
@@ -323,10 +324,10 @@ public class ConfigValidationService {
         // 根据选项来源匹配对象的键或值、列表的下标或元素
         boolean useKeys = "keys".equals(optionsFrom.getString("source"));
         if (source instanceof Map<?, ?> map) {
-            return useKeys ? map.containsKey(value) : map.values().stream().anyMatch(candidate -> isEqual(candidate, value));
+            return useKeys ? map.containsKey(value) : map.values().stream().anyMatch(candidate -> ConfigValueUtil.isEqual(candidate, value));
         }
         if (source instanceof List<?> list) {
-            return useKeys ? optionIndex(value, list.size()) >= 0 : list.stream().anyMatch(candidate -> isEqual(candidate, value));
+            return useKeys ? optionIndex(value, list.size()) >= 0 : list.stream().anyMatch(candidate -> ConfigValueUtil.isEqual(candidate, value));
         }
         return false;
     }

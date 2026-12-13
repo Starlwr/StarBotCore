@@ -12,6 +12,7 @@ import com.starlwr.bot.core.config.SpringPropertyBridge;
 import com.starlwr.bot.core.config.StarBotConfiguration;
 import com.starlwr.bot.core.config.ConfigException;
 import com.starlwr.bot.core.config.action.ConfigActionHandler;
+import com.starlwr.bot.core.plugin.StarBotPluginPreparation;
 import lombok.Getter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,11 +21,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +67,48 @@ class ConfigActionServiceTest {
     }
 
     /**
+     * 验证动作类由传入的类加载器加载，关闭动作服务后该加载器仍可使用
+     */
+    @Test
+    void usesProvidedClassLoaderWithoutClosingIt() throws Exception {
+        ConfigMetaRegistry registry = registry(true, ResourceAction.class);
+        URL plugin = directory.resolve("plugins/actions.jar").toUri().toURL();
+        AtomicInteger actionLoads = new AtomicInteger();
+        try (URLClassLoader classLoader = new URLClassLoader(new URL[]{plugin}, getClass().getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (ResourceAction.class.getName().equals(name)) {
+                    actionLoads.incrementAndGet();
+                }
+                return super.loadClass(name, resolve);
+            }
+        }) {
+            try (ConfigActionService service = new ConfigActionService(registry, new SpringPropertyBridge(registry), null, classLoader)) {
+                assertThat(service.execute(request(new JSONObject())))
+                        .containsEntry("state", "succeeded").containsEntry("message", "找到插件资源");
+            }
+            assertThat(actionLoads.get()).isPositive();
+            assertThat(classLoader.findResource("plugin.json")).isNotNull();
+        }
+    }
+
+    /**
+     * 动作处理器缺失时报告不可用原因，并拒绝提交
+     */
+    @Test
+    void rejectsUnavailableActionBeforeSubmittingIt() throws Exception {
+        ConfigMetaRegistry registry = registry(JSONObject.of("id", "echo", "label", "执行", "handler", "test.actions.MissingHandler"));
+        try (ConfigActionService service = createActions(registry)) {
+            assertThat(service.getUnavailableActions()).singleElement().satisfies(action -> {
+                assertThat(action).containsEntry("module", "test:actions").containsEntry("group", "settings").containsEntry("action", "echo");
+                assertThat(action.getString("reason")).contains("处理器");
+            });
+            assertThatThrownBy(() -> service.execute(request(new JSONObject()))).isInstanceOfSatisfying(ConfigException.class,
+                    exception -> assertThat(exception.getStatus()).isEqualTo(409));
+        }
+    }
+
+    /**
      * 验证依赖 Spring 的动作由容器注入，并且仅在正常运行时可执行
      */
     @Test
@@ -83,7 +130,8 @@ class ConfigActionServiceTest {
             context.registerBean(AtomicInteger.class, () -> new AtomicInteger(10));
             context.registerBean("counterAction", CounterAction.class);
             context.refresh();
-            try (ConfigActionService service = new ConfigActionService(registry, new SpringPropertyBridge(registry), context.getBeanFactory())) {
+            ClassLoader classLoader = Objects.requireNonNull(context.getClassLoader());
+            try (ConfigActionService service = new ConfigActionService(registry, new SpringPropertyBridge(registry), context.getBeanFactory(), classLoader)) {
                 assertThat(service.execute(request)).containsEntry("state", "succeeded").containsEntry("message", "11");
                 assertThat(context.getBean(AtomicInteger.class).get()).isEqualTo(11);
             }
@@ -424,10 +472,11 @@ class ConfigActionServiceTest {
                 jar.closeEntry();
             }
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, true);
-        try (ConfigActionService actions = new ConfigActionService(registry, springPropertyBridge)) {
+        try (ConfigActionService actions = new ConfigActionService(registry, springPropertyBridge, null, getClass().getClassLoader())) {
+            config.initializePluginDefaults(getClass().getClassLoader());
             assertThatThrownBy(() -> actions.execute(request(new JSONObject()))).isInstanceOf(ConfigException.class).hasMessageContaining("冲突");
             JSONObject result = actions.execute(request(JSONObject.of("starbot", JSONObject.of("actions", JSONObject.of("value", "chosen")),
                     "advanced", JSONObject.of("spring.mail.port", 55))));
@@ -488,11 +537,25 @@ class ConfigActionServiceTest {
                 jar.closeEntry();
             }
         }
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(plugins);
+        ConfigMetaRegistry registry = createRegistry();
         SpringPropertyBridge springPropertyBridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(directory.resolve("config.json"), registry, springPropertyBridge, true);
-        config.destroy();
+        try {
+            config.initializePluginDefaults(getClass().getClassLoader());
+        } finally {
+            config.destroy();
+        }
         return registry;
+    }
+
+    /**
+     * 根据扫描的插件创建配置元数据注册表
+     * @return 配置元数据注册表
+     */
+    private ConfigMetaRegistry createRegistry() throws IOException {
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory)) {
+            return new ConfigMetaRegistry(preparation.getPluginMetadata(), Map.of(), Map.of());
+        }
     }
 
     /**
@@ -519,7 +582,7 @@ class ConfigActionServiceTest {
      * @return 配置中心动作服务
      */
     private static ConfigActionService createActions(ConfigMetaRegistry registry) {
-        return new ConfigActionService(registry, new SpringPropertyBridge(registry));
+        return new ConfigActionService(registry, new SpringPropertyBridge(registry), null, ConfigActionServiceTest.class.getClassLoader());
     }
 
     /**
@@ -535,11 +598,6 @@ class ConfigActionServiceTest {
             this.counter = counter;
         }
 
-        /**
-         * 增加执行次数并返回计数
-         * @param parameters 动作参数
-         * @return 当前执行次数
-         */
         @Override
         public String execute(JSONObject parameters) {
             return String.valueOf(counter.incrementAndGet());
@@ -550,14 +608,19 @@ class ConfigActionServiceTest {
      * 配置回显测试处理器
      */
     public static class EchoAction implements ConfigActionHandler {
-        /**
-         * 回显收到的业务值和邮件端口
-         * @param configuration 动作参数
-         * @return 业务值与邮件端口组成的文本
-         */
         @Override
         public String execute(JSONObject configuration) {
             return configuration.getString("value") + "/" + configuration.getIntValue("port");
+        }
+    }
+
+    /**
+     * 插件资源测试处理器
+     */
+    public static class ResourceAction implements ConfigActionHandler {
+        @Override
+        public String execute(JSONObject configuration) {
+            return Thread.currentThread().getContextClassLoader().getResource("plugin.json") == null ? "未找到插件资源" : "找到插件资源";
         }
     }
 
@@ -569,11 +632,6 @@ class ConfigActionServiceTest {
         private static CountDownLatch release;
         private static final AtomicInteger calls = new AtomicInteger();
 
-        /**
-         * 等待测试释放信号后返回提交时的值
-         * @param configuration 页面配置
-         * @return 提交值
-         */
         @Override
         public String execute(JSONObject configuration) throws InterruptedException {
             calls.incrementAndGet();
@@ -587,11 +645,6 @@ class ConfigActionServiceTest {
      * 执行失败测试处理器
      */
     public static class FailingAction implements ConfigActionHandler {
-        /**
-         * 模拟处理器执行失败
-         * @param configuration 页面配置
-         * @return 不返回正常结果
-         */
         @Override
         public String execute(JSONObject configuration) {
             throw new IllegalStateException("测试动作失败");
@@ -611,11 +664,6 @@ class ConfigActionServiceTest {
      * 参数回显测试处理器
      */
     public static class InspectAction implements ConfigActionHandler {
-        /**
-         * 序列化参数供测试检查选择范围
-         * @param parameters 动作参数
-         * @return 参数 JSON
-         */
         @Override
         public String execute(JSONObject parameters) {
             return JSON.toJSONString(parameters, com.alibaba.fastjson2.JSONWriter.Feature.WriteNulls);
@@ -626,11 +674,6 @@ class ConfigActionServiceTest {
      * 参数隔离测试处理器
      */
     public static class MutatingAction implements ConfigActionHandler {
-        /**
-         * 修改第一个参数，读取第二个参数中的值
-         * @param parameters 动作参数
-         * @return 第二个参数中的值
-         */
         @Override
         public String execute(JSONObject parameters) {
             parameters.getJSONObject("first").getJSONObject("nested").put("value", "处理器改写的值");

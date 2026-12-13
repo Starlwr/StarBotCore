@@ -113,7 +113,7 @@ class HttpServiceTest {
         server.expect(manyTimes(), requestTo(liveUrl)).andRespond(withSuccess(liveBody, MediaType.APPLICATION_JSON));
         server.expect(manyTimes(), requestTo(otherUrl)).andRespond(withSuccess("other body", MediaType.TEXT_PLAIN));
         Path path = directory.resolve("config.json");
-        ConfigMetaRegistry registry = new ConfigMetaRegistry(directory.resolve("plugins"));
+        ConfigMetaRegistry registry = new ConfigMetaRegistry(List.of(), Map.of(), Map.of());
         SpringPropertyBridge bridge = new SpringPropertyBridge(registry);
         ConfigService config = new ConfigService(path, registry, bridge, false);
         try {
