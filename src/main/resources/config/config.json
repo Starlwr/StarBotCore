@@ -632,6 +632,14 @@
           }
         },
         {
+          "key": "default-copyright-size",
+          "label": "底部默认版权信息字号",
+          "description": "StarBot 绘制的图片底部的版权信息字号",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        {
           "key": "extra-copyrights",
           "label": "底部额外版权信息",
           "description": "StarBot 绘制的图片底部的额外版权信息",

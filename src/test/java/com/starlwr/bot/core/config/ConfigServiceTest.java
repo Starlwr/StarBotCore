@@ -72,6 +72,7 @@ class ConfigServiceTest {
         try (Service service = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
             assertThat(service.config.get("starbot.core.datasource.type")).isEqualTo("json");
             assertThat(service.config.get("starbot.core.command.prefix")).isEqualTo("");
+            assertThat(service.config.get("starbot.core.paint.default-copyright-size")).isEqualTo(30);
             assertThat(service.config.get("advanced.server.port", Integer.class)).isEqualTo(7827);
             assertThat(service.config.get("starbot.core.mail.enabled", Boolean.class)).isFalse();
             assertThat(service.config.hasPendingChanges()).isFalse();
@@ -85,7 +86,7 @@ class ConfigServiceTest {
     @Test
     void derivesMetaDefaultsAndCollectionTemplatesFromDtos() throws Exception {
         Path path = directory.resolve("config.json");
-        String raw = "{\"starbot\":{\"core\":{\"command\":{\"prefix\":\"custom\"}}}}";
+        String raw = "{\"starbot\":{\"core\":{\"command\":{\"prefix\":\"custom\"},\"paint\":{\"default-copyright-size\":24}}}}";
         Files.writeString(path, raw);
         try (Service service = new Service(path, new ConfigService(path, registry, springPropertyBridge, false))) {
             JSONObject prefix = service.config.getRegistry().getDeclarations().stream()
@@ -97,11 +98,16 @@ class ConfigServiceTest {
             JSONObject maxTokens = models.getJSONObject("values").getJSONArray("fields").stream().map(item -> (JSONObject) item)
                     .filter(item -> "max-tokens".equals(item.getString("key"))).findFirst().orElseThrow();
             assertThat(maxTokens.get("default")).isEqualTo(128);
+            JSONObject defaultCopyrightSize = service.config.getRegistry().getDeclarations().stream()
+                    .filter(item -> item.getPath().equals(List.of("starbot", "core", "paint", "default-copyright-size"))).findFirst().orElseThrow().getField();
+            assertThat(defaultCopyrightSize.get("default")).isEqualTo(30);
+            assertThat(createPropertiesProxy(service.config).getPaint().getDefaultCopyrightSize()).isEqualTo(24);
             JSONObject copyright = service.config.getRegistry().getDeclarations().stream()
                     .filter(item -> item.getPath().equals(List.of("starbot", "core", "paint", "extra-copyrights"))).findFirst().orElseThrow().getField();
             JSONObject size = copyright.getJSONObject("items").getJSONArray("fields").stream().map(item -> (JSONObject) item)
                     .filter(item -> "size".equals(item.getString("key"))).findFirst().orElseThrow();
             assertThat(size.get("default")).isEqualTo(0);
+            assertThat(defaultCopyrightSize.getInteger("maximum")).isEqualTo(size.getInteger("maximum")).isEqualTo(100);
             JSONObject maven = service.config.getRegistry().getDeclarations().stream()
                     .filter(item -> item.getPath().equals(List.of("starbot", "core", "plugin", "maven-base-urls"))).findFirst().orElseThrow().getField();
             assertThat(maven.getJSONArray("default")).containsExactly(

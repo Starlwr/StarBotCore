@@ -274,6 +274,11 @@ public class StarBotCoreProperties {
         private int autoExpandHeight = 5000;
 
         /**
+         * 底部默认版权信息字号
+         */
+        private int defaultCopyrightSize = 30;
+
+        /**
          * 自定义绘图器底部额外版权信息
          */
         private List<TextWithStyle> extraCopyrights = new ArrayList<>();

@@ -882,15 +882,17 @@ public class CommonPainter {
      * @return 当前绘图器实例
      */
     public CommonPainter drawCopyright(List<List<TextWithStyle>> extraMiddle, List<List<TextWithStyle>> extraBottom, int marginRight) {
+        int defaultCopyrightSize = paint.getDefaultCopyrightSize();
+
         // 底部默认版权信息，请务必保留此处
-        drawTextRight("Running on StarBot v" + buildProperties.getVersion(), Color.LIGHT_GRAY, marginRight);
+        drawTextRightWithStyle(List.of(new TextWithStyle("Running on StarBot v" + buildProperties.getVersion(), defaultCopyrightSize, Color.LIGHT_GRAY)), marginRight);
 
         for (List<TextWithStyle> line : extraMiddle) {
             drawTextRightWithStyle(line, marginRight);
         }
 
         // 底部默认版权信息，请务必保留此处
-        drawTextRight("https://github.com/Starlwr/StarBot", COLOR_LINK, marginRight);
+        drawTextRightWithStyle(List.of(new TextWithStyle("https://github.com/Starlwr/StarBot", defaultCopyrightSize, COLOR_LINK)), marginRight);
 
         for (List<TextWithStyle> line : extraBottom) {
             drawTextRightWithStyle(line, marginRight);

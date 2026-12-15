@@ -49,6 +49,35 @@ class CommonPainterTest {
     }
 
     /**
+     * 两行默认版权信息使用配置的字号
+     * @param size 配置的字号
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {18, 50})
+    void drawsDefaultCopyrightWithConfiguredSize(int size) {
+        StarBotCoreProperties properties = new StarBotCoreProperties();
+        properties.getPaint().setDefaultCopyrightSize(size);
+        FontService fontService = new FontService(new DefaultResourceLoader(), properties);
+        ReflectionTestUtils.invokeMethod(fontService, "init");
+
+        Properties build = new Properties();
+        build.setProperty("version", "3.0.0.0");
+        BuildProperties buildProperties = new BuildProperties(build);
+        int width = 1000;
+        int height = 240;
+        int marginRight = 50;
+        CommonPainter actual = new CommonPainter(buildProperties, properties, fontService, width, height, false)
+                .drawCopyright(marginRight);
+        CommonPainter expected = new CommonPainter(buildProperties, properties, fontService, width, height, false)
+                .drawTextRightWithStyle(List.of(new TextWithStyle("Running on StarBot v3.0.0.0", size, Color.LIGHT_GRAY)), marginRight)
+                .drawTextRightWithStyle(List.of(new TextWithStyle("https://github.com/Starlwr/StarBot", size, CommonPainter.COLOR_LINK)), marginRight);
+
+        assertEquals(expected.getY(), actual.getY());
+        assertArrayEquals(expected.getImage().getRGB(0, 0, width, height, null, 0, width),
+                actual.getImage().getRGB(0, 0, width, height, null, 0, width));
+    }
+
+    /**
      * 绘制额外版权文字时使用指定的样式，字号为 0 时保留字体原有字号
      * @param size 配置的字号
      */
