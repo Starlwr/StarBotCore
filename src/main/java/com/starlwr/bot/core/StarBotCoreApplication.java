@@ -19,12 +19,14 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.ansi.AnsiOutput;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.handler.IgnoreErrorsBindHandler;
 import org.springframework.boot.support.EnvironmentPostProcessorApplicationListener;
 import org.springframework.boot.support.EnvironmentPostProcessorsFactory;
 import org.springframework.context.ApplicationListener;
@@ -150,6 +152,13 @@ public class StarBotCoreApplication {
      */
     public static void main(String[] args) {
         StarBotBanner.print(args);
+
+        // 在检查插件依赖前应用启动参数中的终端颜色设置
+        Binder binder = Binder.get(SpringPropertyBridge.startupEnvironment(args, Map.of()), new IgnoreErrorsBindHandler());
+        binder.bind("spring.output.ansi.enabled", AnsiOutput.Enabled.class).ifBound(AnsiOutput::setEnabled);
+        binder.bind("spring.output.ansi.console-available", Boolean.class).ifBound(AnsiOutput::setConsoleAvailable);
+
+        // 根据启动参数和配置校验结果选择启动模式
         boolean configurationRequested = ArrayUtils.contains(args, "--config");
         StartupConfiguration configuration = readStartupConfiguration(configurationRequested);
         if (configuration == null || !start(args, configurationRequested, configuration)) {

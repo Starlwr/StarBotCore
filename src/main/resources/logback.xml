@@ -50,7 +50,6 @@
 
     <appender name="AsyncRollingFile" class="ch.qos.logback.classic.AsyncAppender">
         <appender-ref ref="RollingFile"/>
-        <includeCallerData>true</includeCallerData>
     </appender>
 
     <appender name="EventRollingFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -68,7 +67,6 @@
 
     <appender name="EventAsyncRollingFile" class="ch.qos.logback.classic.AsyncAppender">
         <appender-ref ref="EventRollingFile"/>
-        <includeCallerData>true</includeCallerData>
     </appender>
 
     <appender name="NetworkRollingFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -86,7 +84,6 @@
 
     <appender name="NetworkAsyncRollingFile" class="ch.qos.logback.classic.AsyncAppender">
         <appender-ref ref="NetworkRollingFile"/>
-        <includeCallerData>true</includeCallerData>
     </appender>
 
     <logger name="com.starlwr.bot.core.util.QrCodeUtil" level="INFO" additivity="false">
