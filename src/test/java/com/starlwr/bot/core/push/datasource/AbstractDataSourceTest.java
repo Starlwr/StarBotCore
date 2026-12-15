@@ -106,6 +106,36 @@ class AbstractDataSourceTest {
     }
 
     /**
+     * 验证启动时创建缺失的数据源文件，并监听之后的修改
+     */
+    @Test
+    void createsMissingDataSourceAndWatchesChanges(@TempDir Path directory) throws Exception {
+        Path path = directory.resolve("config/push/datasource.json");
+        properties.getDatasource().setJsonPath(path.toString());
+
+        CountDownLatch reloaded = new CountDownLatch(1);
+        eventListener = event -> {
+            if (event instanceof StarBotDataSourceAddEvent) {
+                reloaded.countDown();
+            }
+        };
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(JsonDataSource.class, () -> dataSource);
+            context.refresh();
+            dataSource.load();
+
+            assertEquals("[]", Files.readString(path));
+            assertTrue(dataSource.getAllUsers().isEmpty());
+
+            Files.writeString(path, """
+                    [{"uid": "1001", "platform": "bilibili"}]
+                    """);
+            assertTrue(reloaded.await(8, TimeUnit.SECONDS), "修改新建的数据源文件后应当发布新增事件");
+            assertTrue(dataSource.getUser("bilibili", "1001").isPresent());
+        }
+    }
+
+    /**
      * 验证外部修改数据源文件时分别处理新增、移除和更新，并使用新配置中的用户对象
      */
     @Test

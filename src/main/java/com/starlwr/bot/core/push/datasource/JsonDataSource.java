@@ -20,9 +20,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -66,6 +67,15 @@ public class JsonDataSource extends AbstractDataSource {
             Path path;
             try {
                 path = Path.of(jsonPath).toAbsolutePath().normalize();
+                if (Files.notExists(path)) {
+                    Files.createDirectories(path.getParent());
+                    try {
+                        Files.writeString(path, "[]", StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                        log.info("数据源 JSON 文件不存在，已自动创建：{}", jsonPath);
+                    } catch (FileAlreadyExistsException ignored) {
+                    }
+                }
+
                 if (properties.getDatasource().isJsonAutoReload()) {
                     try {
                         fileWatcher = new FileChangeWatcher("datasource", path);
@@ -74,8 +84,6 @@ public class JsonDataSource extends AbstractDataSource {
                     }
                 }
                 add(parse(Files.readString(path)));
-            } catch (NoSuchFileException e) {
-                throw new DataSourceException("数据源 JSON 文件不存在，请检查配置的路径是否正确：" + jsonPath);
             } catch (Exception e) {
                 throw new DataSourceException("读取数据源 JSON 文件异常", e);
             }
