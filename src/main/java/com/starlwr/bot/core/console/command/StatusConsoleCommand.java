@@ -3,6 +3,7 @@ package com.starlwr.bot.core.console.command;
 import com.starlwr.bot.core.bootstrap.StarBotBanner;
 import com.starlwr.bot.core.console.ConsoleCommandContext;
 import com.starlwr.bot.core.plugin.StarBotPluginLoader;
+import org.jline.utils.AttributedString;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -47,12 +48,18 @@ public class StatusConsoleCommand implements StarBotConsoleCommand {
 
     @Override
     public void execute(ConsoleCommandContext context) {
-        String banner = StarBotBanner.getBanner();
-        if (!banner.isEmpty()) {
-            context.reply(banner);
-        }
         Duration uptime = Duration.ofMillis(ManagementFactory.getRuntimeMXBean().getUptime());
-        context.reply("已运行 " + formatUptime(uptime) + " / 已加载 " + pluginLoader.getPlugins().size() + " 个插件");
+        String status = "已运行 " + formatUptime(uptime) + " / 已加载 " + pluginLoader.getPlugins().size() + " 个插件";
+        String banner = StarBotBanner.getBanner();
+        if (banner.isEmpty()) {
+            context.reply(status);
+            return;
+        }
+
+        int bannerWidth = banner.lines().map(AttributedString::fromAnsi).mapToInt(AttributedString::columnLength).max().orElse(0);
+        int statusWidth = new AttributedString(status).columnLength();
+        int padding = Math.max(0, (bannerWidth - statusWidth) / 2);
+        context.reply(banner + "\n\n" + " ".repeat(padding) + status);
     }
 
     /**

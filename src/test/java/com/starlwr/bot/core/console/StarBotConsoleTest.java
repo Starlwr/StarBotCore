@@ -7,6 +7,7 @@ import com.starlwr.bot.core.console.command.StatusConsoleCommand;
 import com.starlwr.bot.core.plugin.StarBotPluginLoader;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.impl.DumbTerminal;
+import org.jline.utils.AttributedString;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.ReflectionUtils;
@@ -91,7 +92,7 @@ class StarBotConsoleTest {
     }
 
     /**
-     * 验证状态命令每次都显示 Banner、运行时间和插件数量
+     * 验证状态命令每次都在 Banner 下方空一行并居中显示运行状态
      */
     @Test
     void statusShowsBannerAndUptime() throws Exception {
@@ -101,7 +102,16 @@ class StarBotConsoleTest {
         for (int i = 0; i < 2; i++) {
             List<String> output = dispatch(registry, "status");
             assertThat(output).anyMatch(line -> line.contains("github.com/Starlwr/StarBot"));
-            assertThat(output.get(output.size() - 1)).startsWith("已运行 ").endsWith(" / 已加载 0 个插件");
+            int statusIndex = output.size() - 1;
+            assertThat(output.get(statusIndex - 1)).isEmpty();
+
+            String statusLine = output.get(statusIndex);
+            String statusText = statusLine.stripLeading();
+            assertThat(statusText).startsWith("已运行 ").endsWith(" / 已加载 0 个插件");
+            int bannerWidth = output.subList(0, statusIndex - 1).stream()
+                    .map(AttributedString::fromAnsi).mapToInt(AttributedString::columnLength).max().orElseThrow();
+            int statusWidth = new AttributedString(statusText).columnLength();
+            assertEquals(Math.max(0, (bannerWidth - statusWidth) / 2), statusLine.length() - statusText.length());
         }
 
         Duration uptime = Duration.ofDays(500).plusHours(1).plusMinutes(3).plusSeconds(42);
