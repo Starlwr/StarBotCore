@@ -2,6 +2,7 @@ package com.starlwr.bot.core.message;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.http.HttpService;
+import com.starlwr.bot.core.message.serializer.MessageSerializerService;
 import com.starlwr.bot.core.plugin.PluginClassLoaderContext;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +34,8 @@ public class StarBotMessageSender implements BeanClassLoaderAware {
 
     private final StarBotSenderService senderService;
 
+    private final MessageSerializerService serializerService;
+
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     private final Map<String, BlockingQueue<Message>> queueMap = new ConcurrentHashMap<>();
@@ -40,9 +43,10 @@ public class StarBotMessageSender implements BeanClassLoaderAware {
     private final Map<String, Future<?>> platformTasks = new ConcurrentHashMap<>();
 
     @Autowired
-    public StarBotMessageSender(HttpService http, StarBotSenderService senderService) {
+    public StarBotMessageSender(HttpService http, StarBotSenderService senderService, MessageSerializerService serializerService) {
         this.http = http;
         this.senderService = senderService;
+        this.serializerService = serializerService;
     }
 
     @Override
@@ -121,14 +125,6 @@ public class StarBotMessageSender implements BeanClassLoaderAware {
             headers.put("Authorization", "Bearer " + sender.getToken());
         }
 
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put("platform", message.getPlatform());
-        params.put("type", message.getType().getCode());
-        params.put("num", message.getNum());
-        params.put("content", message.getContent());
-        params.put("sequence", message.getSequence());
-        params.put("create_time", message.getCreateTime().toEpochMilli());
-
         for (Predicate<Message> interceptor : message.getOnBeforeSendInterceptors()) {
             if (!interceptor.test(message)) {
                 log.info("已取消发送消息：StarBot -> {}（[{}] {}） [{}]：{}", sender.getName(), message.getType().getStr(), message.getNum(), message.getSequence(), message.getDisplay());
@@ -136,7 +132,30 @@ public class StarBotMessageSender implements BeanClassLoaderAware {
             }
         }
 
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("platform", message.getPlatform());
+        params.put("type", message.getType().getCode());
+        params.put("num", message.getNum());
+        try {
+            params.put("segments", serializerService.encode(message.getElements()));
+        } catch (IllegalArgumentException e) {
+            completeSend(sender, message, JSONObject.of("code", -1, "message", e.getMessage()));
+            return;
+        }
+        params.put("sequence", message.getSequence());
+        params.put("create_time", message.getCreateTime().toEpochMilli());
+
         JSONObject result = http.postJson(sender.getUrl(), headers, params);
+        completeSend(sender, message, result);
+    }
+
+    /**
+     * 根据发送结果更新消息并执行回调
+     * @param sender 推送平台信息
+     * @param message 消息
+     * @param result 发送结果
+     */
+    private void completeSend(Sender sender, Message message, JSONObject result) {
         message.setCompleteTime(Instant.now());
 
         for (Runnable callback : message.getOnCompleteCallbacks()) {

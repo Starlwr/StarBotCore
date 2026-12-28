@@ -9,6 +9,8 @@ import com.starlwr.bot.core.event.datasource.change.StarBotDataSourceUpdateEvent
 import com.starlwr.bot.core.event.dynamic.StarBotBaseDynamicEvent;
 import com.starlwr.bot.core.event.live.StarBotBaseLiveEvent;
 import com.starlwr.bot.core.message.PushTargetType;
+import com.starlwr.bot.core.message.element.MessageElement;
+import com.starlwr.bot.core.message.element.Text;
 import com.starlwr.bot.core.push.exception.DataSourceException;
 import com.starlwr.bot.core.push.handler.StarBotEventHandler;
 import com.starlwr.bot.core.push.handler.StarBotEventHandlerService;
@@ -30,10 +32,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -141,8 +145,13 @@ class AbstractDataSourceTest {
     @Test
     void reloadUsesNewConfigurationForExistingUsers(@TempDir Path directory) throws Exception {
         Path path = directory.resolve("datasource.json");
+        when(liveHandler.getDefaultParams()).thenReturn(JSONObject.of("message", "原配置：{title}", "reconnect_message", "重新开播", "at_all", true));
         Files.writeString(path, """
-                [{"uid": "1001", "platform": "bilibili"}, {"uid": "1002", "platform": "bilibili"}]
+                [{
+                    "uid": "1001",
+                    "platform": "bilibili",
+                    "targets": [{"platform": "test-bot", "type": 1, "num": "2001", "messages": [{"handler": "test.live"}]}]
+                }, {"uid": "1002", "platform": "bilibili"}]
                 """);
         properties.getDatasource().setJsonPath(path.toString());
 
@@ -157,6 +166,7 @@ class AbstractDataSourceTest {
             context.refresh();
             dataSource.load();
             PushUser original = dataSource.getUser("bilibili", "1001").orElseThrow();
+            var originalTemplate = firstMessage(original).getMessageTemplate("message");
             PushUser removed = dataSource.getUser("bilibili", "1002").orElseThrow();
             clearEvents();
 
@@ -168,7 +178,7 @@ class AbstractDataSourceTest {
                             "platform": "test-bot",
                             "type": 1,
                             "num": "2002",
-                            "messages": [{"handler": "test.live"}]
+                            "messages": [{"handler": "test.live", "params": {"message": "新配置：{title}", "custom": "{unbound}"}}]
                         }]
                     }, {
                         "uid": "1003",
@@ -180,6 +190,16 @@ class AbstractDataSourceTest {
             PushUser updated = dataSource.getUser("bilibili", "1001").orElseThrow();
             assertNotSame(original, updated);
             assertEquals("2002", updated.getTargets().get(0).getNum());
+            Map<String, MessageElement> values = Map.of("title", new Text("{at=all}"));
+            assertSame(originalTemplate, firstMessage(original).getMessageTemplate("message"));
+            var updatedTemplate = firstMessage(updated).getMessageTemplate("message");
+            assertNotSame(originalTemplate, updatedTemplate);
+            assertEquals(List.of(List.of(new Text("原配置："), new Text("{at=all}"))), originalTemplate.render(values));
+            assertEquals(List.of(List.of(new Text("新配置："), new Text("{at=all}"))), updatedTemplate.render(values));
+            assertEquals(List.of(List.of(new Text("重新开播"))), firstMessage(updated).getMessageTemplate("reconnect_message").render());
+            assertEquals(List.of(List.of(new Text("{unbound}"))), firstMessage(updated).getMessageTemplate("custom").render());
+            assertThrows(NullPointerException.class, () -> firstMessage(updated).getMessageTemplate("at_all"));
+            assertEquals("{unbound}", firstMessage(updated).getParamsJsonObject().getString("custom"));
             assertEquals(2, dataSource.getAllUsers().size());
             assertTrue(dataSource.getUser("bilibili", "1002").isEmpty());
             assertTrue(dataSource.getUser("bilibili", "1003").isPresent());
@@ -188,6 +208,22 @@ class AbstractDataSourceTest {
             assertEquals(1, removeEvents.size());
             assertSame(removed, removeEvents.get(0).getUser());
         }
+    }
+
+    /**
+     * 验证推送模板首次访问时编译，并发访问时复用同一模板
+     */
+    @Test
+    void compilesTemplatesOnFirstAccessAndCachesThem() {
+        when(liveHandler.getDefaultParams()).thenReturn(JSONObject.of("message", "默认模板", "at_all", true));
+        PushMessage message = firstMessage(addUser("bilibili", "1001"));
+        message.getParamsJsonObject().put("message", "首次访问：{title}");
+
+        var templates = IntStream.range(0, 16).parallel().mapToObj(i -> message.getMessageTemplate("message")).toList();
+        var template = templates.get(0);
+        assertTrue(templates.stream().allMatch(current -> current == template));
+        assertEquals(List.of(List.of(new Text("首次访问："), new Text("标题"))), template.render(Map.of("title", new Text("标题"))));
+        assertSame(template, message.getMessageTemplate("message"));
     }
 
     /**

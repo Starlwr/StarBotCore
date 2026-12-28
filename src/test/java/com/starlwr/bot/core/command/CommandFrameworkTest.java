@@ -13,6 +13,10 @@ import com.starlwr.bot.core.message.GroupRole;
 import com.starlwr.bot.core.message.Message;
 import com.starlwr.bot.core.message.PushTargetType;
 import com.starlwr.bot.core.message.StarBotMessageSender;
+import com.starlwr.bot.core.message.element.At;
+import com.starlwr.bot.core.message.element.Reply;
+import com.starlwr.bot.core.message.element.Text;
+import com.starlwr.bot.core.message.element.UrlImage;
 import com.starlwr.bot.core.metrics.SystemResourceService;
 import com.starlwr.bot.core.painter.StarBotCommonPainterFactory;
 import com.starlwr.bot.core.plugin.StarBotComponent;
@@ -97,9 +101,6 @@ class CommandFrameworkTest {
 
     private List<Message> replies;
 
-    /**
-     * 创建彼此隔离的命令注册表、策略和线程池
-     */
     @BeforeEach
     void setup() {
         properties = new StarBotCoreProperties();
@@ -118,9 +119,6 @@ class CommandFrameworkTest {
         }).when(sender).send(any());
     }
 
-    /**
-     * 关闭测试创建的命令服务和线程池
-     */
     @AfterEach
     void cleanup() {
         service.close();
@@ -388,7 +386,7 @@ class CommandFrameworkTest {
         dispatch(message("/ping"));
 
         assertEquals(List.of("Running on StarBot v3.0.0", "Running on StarBot v3.0.0"),
-                replies.stream().map(Message::getContent).toList());
+                replies.stream().map(Message::getDisplay).toList());
     }
 
     /**
@@ -461,14 +459,14 @@ class CommandFrameworkTest {
         properties.getCommand().setPrefix("/");
         properties.getCommand().setMention(true);
         dispatch(message("/你好"));
-        CommandMessage mentioned = messageBuilder(" {at=1} /HELLO {at=2} one {at=all} ").mentioned(true).build();
+        CommandMessage mentioned = messageBuilder(" {at=all} {at=1} /HELLO {at=2} one {at=all} ").mentioned(true).build();
         dispatch(mentioned);
         dispatch(messageBuilder("/你好 two").replyToBot(true).build());
         dispatch(messageBuilder("/你好 three").type(PushTargetType.FRIEND).build());
         dispatch(messageBuilder("你好 bad").mentioned(true).build());
         assertEquals(List.of("one", "two", "three"), seen);
         assertEquals("/", contexts.get(0).getPrefix());
-        assertEquals("{at=1} HELLO {at=2} one {at=all}", contexts.get(0).getContent());
+        assertEquals("{at=all} {at=1} HELLO {at=2} one {at=all}", contexts.get(0).getContent());
     }
 
     /**
@@ -688,7 +686,7 @@ class CommandFrameworkTest {
         properties.getCommand().getPermissions().put(restricted.getId(), CommandPermission.OWNER);
         dispatch(message("你好"));
         assertEquals(List.of("unchanged"), executed);
-        assertEquals("您没有执行此命令的权限~", replies.get(0).getContent());
+        assertEquals("您没有执行此命令的权限~", replies.get(0).getDisplay());
 
         executed.clear();
         properties.getCommand().getOwners().put("bot-a", List.of("9"));
@@ -773,13 +771,13 @@ class CommandFrameworkTest {
         register(List.of(restricted));
         dispatch(message("你好"));
         assertEquals(1, replies.size());
-        assertEquals("此命令不适用于当前会话类型~", replies.get(0).getContent());
+        assertEquals("此命令不适用于当前会话类型~", replies.get(0).getDisplay());
         replies.clear();
         register(List.of(restricted, command("ok", c -> {
         })));
         dispatch(message("你好"));
         assertEquals(1, replies.size());
-        assertEquals("此命令不适用于当前会话类型~", replies.get(0).getContent());
+        assertEquals("此命令不适用于当前会话类型~", replies.get(0).getDisplay());
         replies.clear();
         properties.getCommand().getDisabled().add(restricted.getId());
         register(List.of(restricted));
@@ -904,7 +902,7 @@ class CommandFrameworkTest {
         dispatch(message("你好"));
         assertEquals(List.of("b"), executed);
         assertEquals(1, replies.size());
-        assertEquals("此命令已被禁用~", replies.get(0).getContent());
+        assertEquals("此命令已被禁用~", replies.get(0).getDisplay());
         dispatch(message("unknown"));
         assertEquals(1, replies.size());
     }
@@ -1026,16 +1024,16 @@ class CommandFrameworkTest {
         register(List.of(disable, enable, first, second));
         var admin = messageBuilder("禁用 你好").role(GroupRole.ADMIN).build();
         dispatch(admin);
-        assertTrue(replies.get(0).getContent().contains("多个匹配的命令"));
+        assertTrue(replies.get(0).getDisplay().contains("多个匹配的命令"));
         dispatch(messageBuilder("禁用 禁用").role(GroupRole.ADMIN).build());
-        assertTrue(replies.get(1).getContent().contains("不可禁用"));
+        assertTrue(replies.get(1).getDisplay().contains("不可禁用"));
         dispatch(messageBuilder("禁用 a").role(GroupRole.ADMIN).build());
         assertTrue(policy.evaluate(first, context(admin)).isGroupDisabled());
         properties.getCommand().getDisabled().add("a");
         dispatch(messageBuilder("启用 a").role(GroupRole.ADMIN).build());
         assertFalse(policy.evaluate(first, context(admin)).isGroupDisabled());
         assertTrue(policy.evaluate(first, context(admin)).isDisabled());
-        assertTrue(replies.get(replies.size() - 1).getContent().contains("命令已启用"));
+        assertTrue(replies.get(replies.size() - 1).getDisplay().contains("命令已启用"));
     }
 
     /**
@@ -1073,9 +1071,8 @@ class CommandFrameworkTest {
         assertEquals("bot-a", replies.get(0).getPlatform());
         assertEquals("100", replies.get(0).getNum());
         assertEquals(PushTargetType.GROUP, replies.get(0).getType());
-        assertTrue(replies.get(0).getContent().contains("{image_url="));
-        assertTrue(replies.get(0).getContent().startsWith("{reply="));
-        assertTrue(replies.get(1).getContent().startsWith("{reply="));
+        assertEquals(List.of(new Reply("source"), new Text("文本"), new UrlImage("https://example.com/a.png")), replies.get(0).getElements());
+        assertEquals(List.of(new Reply("source"), new At("2")), replies.get(1).getElements());
         assertSame(replies.get(1), replies.get(0).getNext());
     }
 
@@ -1086,9 +1083,32 @@ class CommandFrameworkTest {
     void replySkipsEmptySegmentsWithoutLosingOriginalMessageId() {
         context(messageBuilder("x").messageId("source").build()).reply("{next}第一段{next}{next}第二段{next}");
         assertEquals(2, replies.size());
-        assertTrue(replies.get(0).getContent().endsWith("}第一段"));
-        assertTrue(replies.get(1).getContent().endsWith("}第二段"));
-        assertEquals(replies.get(0).getContent().split("}", 2)[0], replies.get(1).getContent().split("}", 2)[0]);
+        assertEquals(List.of(new Reply("source"), new Text("第一段")), replies.get(0).getElements());
+        assertEquals(List.of(new Reply("source"), new Text("第二段")), replies.get(1).getElements());
+    }
+
+    /**
+     * 验证多次回复分别发送独立消息，并根据原消息 ID 添加引用
+     */
+    @Test
+    void replySendsIndependentMessagesOnRepeatedCalls() {
+        var quoted = context(messageBuilder("x").messageId("source").build());
+        quoted.reply(List.of(new Text("第一段{next}")));
+        quoted.reply(List.of());
+        quoted.reply(List.of(new UrlImage("https://example.com/image.png")));
+        assertEquals(2, replies.size());
+        assertEquals(List.of(new Reply("source"), new Text("第一段{next}")), replies.get(0).getElements());
+        assertEquals(List.of(new Reply("source"), new UrlImage("https://example.com/image.png")), replies.get(1).getElements());
+        assertNull(replies.get(0).getNext());
+        assertNull(replies.get(1).getPrevious());
+
+        replies.clear();
+        var plain = context(messageBuilder("x").messageId(null).build());
+        plain.reply(List.of(new Text("第一段")));
+        plain.reply(List.of(new Text("第二段")));
+        assertEquals(2, replies.size());
+        assertEquals(List.of(new Text("第一段")), replies.get(0).getElements());
+        assertEquals(List.of(new Text("第二段")), replies.get(1).getElements());
     }
 
     /**

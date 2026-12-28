@@ -2,10 +2,14 @@ package com.starlwr.bot.core.command;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.message.GroupRole;
+import com.starlwr.bot.core.message.MessageTemplate;
 import com.starlwr.bot.core.message.PushTargetType;
+import com.starlwr.bot.core.message.element.MessageElement;
+import com.starlwr.bot.core.message.element.Reply;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NonNull;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
@@ -230,17 +234,37 @@ public final class CommandContext {
      * @param content 可包含占位符的消息内容
      */
     public void reply(@NonNull String content) {
-        if (StringUtils.isNotBlank(getMessageId())) {
-            String reply = "{reply=" + getMessageId() + "}";
-            List<String> parts = new ArrayList<>();
-            for (String part : content.split("\\{next}")) {
-                if (StringUtils.isNotEmpty(part)) {
-                    parts.add(reply + part);
-                }
-            }
-            message.reply(String.join("{next}", parts));
-        } else {
-            message.reply(content);
+        sendReply(MessageTemplate.compile(content).render());
+    }
+
+    /**
+     * 向原会话回复
+     * @param elements 消息元素列表
+     */
+    public void reply(@NonNull List<MessageElement> elements) {
+        if (CollectionUtils.isNotEmpty(elements)) {
+            sendReply(List.of(elements));
         }
+    }
+
+    /**
+     * 向原会话回复
+     * @param parts 分条后的消息元素列表
+     */
+    private void sendReply(List<List<MessageElement>> parts) {
+        if (StringUtils.isBlank(getMessageId())) {
+            message.reply(parts);
+            return;
+        }
+
+        Reply reply = new Reply(getMessageId());
+        List<List<MessageElement>> replies = new ArrayList<>();
+        for (List<MessageElement> part : parts) {
+            List<MessageElement> elements = new ArrayList<>(part.size() + 1);
+            elements.add(reply);
+            elements.addAll(part);
+            replies.add(elements);
+        }
+        message.reply(replies);
     }
 }

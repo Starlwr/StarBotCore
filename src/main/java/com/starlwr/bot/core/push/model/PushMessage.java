@@ -3,11 +3,15 @@ package com.starlwr.bot.core.push.model;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.starlwr.bot.core.event.StarBotExternalBaseEvent;
+import com.starlwr.bot.core.message.MessageTemplate;
 import com.starlwr.bot.core.push.handler.StarBotEventHandler;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 推送消息
@@ -50,9 +54,29 @@ public class PushMessage {
     private JSONObject paramsJsonObject;
 
     /**
+     * 已编译的消息模板映射
+     */
+    @JSONField(serialize = false, deserialize = false)
+    @Getter(AccessLevel.NONE)
+    private final Map<String, MessageTemplate> messageTemplates = new ConcurrentHashMap<>();
+
+    /**
      * 是否启用
      */
     private Boolean enabled;
+
+    /**
+     * 获取消息模板，首次获取时自动编译
+     * @param name 消息模板参数名
+     * @return 消息模板
+     */
+    public MessageTemplate getMessageTemplate(String name) {
+        return messageTemplates.computeIfAbsent(name, key -> {
+            Object value = paramsJsonObject == null ? null : paramsJsonObject.get(key);
+            String template = value instanceof String text ? text : null;
+            return MessageTemplate.compile(Objects.requireNonNull(template, "未找到消息模板：" + key));
+        });
+    }
 
     @Override
     public boolean equals(Object o) {

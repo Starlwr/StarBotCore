@@ -104,11 +104,10 @@ public abstract class AbstractDataSource {
 
         users.removeIf(user -> notSupportedPlatforms.contains(user.getPlatform()));
 
+        users.forEach(this::initPushMessageParams);
         this.users.addAll(users);
         for (PushUser user: users) {
             this.userMap.computeIfAbsent(user.getPlatform(), k -> new HashMap<>()).put(user.getUid(), user);
-
-            initPushMessageParams(user);
 
             log.info("新增推送用户：（UID：{}，昵称：{}，房间号：{}，平台：{}）", user.getUid(), user.getUname(), user.getRoomIdString(), user.getPlatform());
 
@@ -204,10 +203,9 @@ public abstract class AbstractDataSource {
                 continue;
             }
 
+            initPushMessageParams(user);
             this.users.set(this.users.indexOf(oldUser), user);
             this.userMap.get(user.getPlatform()).put(user.getUid(), user);
-
-            initPushMessageParams(user);
 
             boolean unameChanged = !Objects.equals(oldUser.getUname(), user.getUname());
             boolean faceChanged = !Objects.equals(oldUser.getFace(), user.getFace());
@@ -234,11 +232,13 @@ public abstract class AbstractDataSource {
         for (PushTarget target: user.getTargets()) {
             for (PushMessage message: target.getMessages()) {
                 Optional<StarBotEventHandler> optionalHandler = handlerService.getHandler(message.getHandler());
+                JSONObject paramsJsonObject;
                 if (optionalHandler.isPresent()) {
                     StarBotEventHandler handler = optionalHandler.get();
                     message.setHandlerInstance(handler);
                     message.setEventClass(handler.getEventType());
-                    message.setParamsJsonObject(handler.getDefaultParams());
+                    JSONObject defaults = handler.getDefaultParams();
+                    paramsJsonObject = defaults == null ? new JSONObject() : new JSONObject(defaults);
                 } else {
                     message.setHandlerInstance(null);
                     message.setEventClass(null);
@@ -249,14 +249,13 @@ public abstract class AbstractDataSource {
 
                 if (StringUtils.isNotBlank(message.getParams())) {
                     try {
-                        JSONObject params = JSON.parseObject(message.getParams());
-                        for (Map.Entry<String, Object> entry : params.entrySet()) {
-                            message.getParamsJsonObject().put(entry.getKey(), entry.getValue());
-                        }
+                        paramsJsonObject.putAll(JSON.parseObject(message.getParams()));
                     } catch (Exception e) {
                         log.error("解析推送消息参数失败，请检查格式是否正确：{}", message.getParams(), e);
                     }
                 }
+
+                message.setParamsJsonObject(paramsJsonObject);
             }
 
             target.getMessages().removeIf(message -> message.getHandlerInstance() == null);

@@ -7,6 +7,9 @@ import ch.qos.logback.core.read.ListAppender;
 import com.alibaba.fastjson2.JSONObject;
 import com.starlwr.bot.core.config.action.SendTestMailAction;
 import com.starlwr.bot.core.config.service.ConfigMetaRegistry;
+import com.starlwr.bot.core.message.Message;
+import com.starlwr.bot.core.message.PushTargetType;
+import com.starlwr.bot.core.message.serializer.MessageSerializerService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +21,7 @@ import org.springframework.beans.factory.support.BeanDefinitionOverrideException
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.context.annotation.AnnotationConfigUtils;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
@@ -581,6 +585,72 @@ class StarBotPluginLoaderTest {
                     assertThat(failure.getReason()).isEqualTo("无满足注册条件的组件");
                 });
             }
+        }
+    }
+
+    /**
+     * 验证插件消息元素序列器自动注册、消息段的往返转换和展示字符串
+     */
+    @Test
+    void discoversPluginMessageElementSerializer() throws Exception {
+        Path elementSource = Files.writeString(directory.resolve("Video.java"), """
+                package test.plugin;
+
+                import com.starlwr.bot.core.message.element.MessageElement;
+
+                public record Video(String url) implements MessageElement {
+                    @Override
+                    public String getDisplay() { return "[视频]"; }
+                }
+                """);
+        Path serializerSource = Files.writeString(directory.resolve("VideoSerializer.java"), """
+                package test.plugin;
+
+                import com.starlwr.bot.core.message.serializer.MessageElementSerializer;
+                import com.starlwr.bot.core.plugin.StarBotComponent;
+                import java.util.Map;
+
+                @StarBotComponent
+                public class VideoSerializer implements MessageElementSerializer<Video> {
+                    public Class<Video> getType() { return Video.class; }
+                    public String getTypeName() { return "video"; }
+                    public Map<String, String> encode(Video element) { return Map.of("type", getTypeName(), "value", element.url()); }
+                    public Video decode(Map<String, String> data) { return new Video(data.get("value")); }
+                }
+                """);
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-proc:none", "-encoding", "UTF-8", "-classpath", System.getProperty("java.class.path"), "-d", directory.toString(),
+                elementSource.toString(), serializerSource.toString())).isZero();
+
+        Path plugins = Files.createDirectory(directory.resolve("plugins"));
+        writeJar(plugins.resolve("video.jar"), Map.of("plugin.json", """
+                {"groupId":"test","artifactId":"video","name":"Video","version":"1.0"}
+                """), Map.of(
+                "test/plugin/Video.class", directory.resolve("test/plugin/Video.class"),
+                "test/plugin/VideoSerializer.class", directory.resolve("test/plugin/VideoSerializer.class")
+        ));
+
+        try (StarBotPluginPreparation preparation = StarBotPluginPreparation.inspect(directory);
+             var context = new AnnotationConfigApplicationContext()) {
+            preparation.prepareLocalLibraries();
+            context.setClassLoader(preparation.getClassLoader());
+            context.getBeanFactory().registerSingleton("starBotPluginPreparation", preparation);
+            context.register(StarBotPluginLoader.class);
+            context.scan("com.starlwr.bot.core.message.serializer");
+            context.refresh();
+
+            var serializerService = context.getBean(MessageSerializerService.class);
+            var segments = List.of(Map.of("type", "video", "value", "https://example.com/video.mp4"));
+            var elements = serializerService.decode(segments);
+
+            assertThat(context.getBean("videoSerializer").getClass().getClassLoader()).isSameAs(preparation.getClassLoader());
+            assertThat(elements).singleElement().satisfies(element -> {
+                assertThat(element.getClass().getName()).isEqualTo("test.plugin.Video");
+                assertThat(element.getClass().getClassLoader()).isSameAs(preparation.getClassLoader());
+            });
+            assertThat(serializerService.encode(elements)).isEqualTo(segments);
+            assertThat(Message.create("onebot", PushTargetType.GROUP, "1", List.of(elements)).get(0).getDisplay())
+                    .isEqualTo("[视频]");
         }
     }
 

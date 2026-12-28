@@ -5,6 +5,7 @@ import com.starlwr.bot.core.message.GroupRole;
 import com.starlwr.bot.core.message.Message;
 import com.starlwr.bot.core.message.PushTargetType;
 import com.starlwr.bot.core.message.StarBotMessageSender;
+import com.starlwr.bot.core.message.element.MessageElement;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -12,6 +13,7 @@ import lombok.NonNull;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -135,11 +137,11 @@ public final class CommandMessage {
     }
 
     /**
-     * 向原会话回复，支持占位符
-     * @param content 可包含占位符的消息内容
+     * 向原会话回复
+     * @param parts 分条后的消息元素列表
      */
-    public void reply(@NonNull String content) {
+    public void reply(@NonNull List<List<MessageElement>> parts) {
         Objects.requireNonNull(messageSender, "消息发送器不能为空");
-        Message.create(getPlatform(), getType(), getTargetId(), content).forEach(messageSender::send);
+        Message.create(getPlatform(), getType(), getTargetId(), parts).forEach(messageSender::send);
     }
 }

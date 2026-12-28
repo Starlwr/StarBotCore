@@ -6,6 +6,7 @@ import com.starlwr.bot.core.config.StarBotCoreProperties;
 import com.starlwr.bot.core.message.Message;
 import com.starlwr.bot.core.message.PushTargetType;
 import com.starlwr.bot.core.message.StarBotMessageSender;
+import com.starlwr.bot.core.message.element.Base64Image;
 import com.starlwr.bot.core.metrics.SystemResourceService;
 import com.starlwr.bot.core.metrics.SystemResourceSnapshot.Usage;
 import com.starlwr.bot.core.metrics.SystemResourceSnapshot;
@@ -40,6 +41,7 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,9 +103,6 @@ class StatusCommandTest {
      */
     private final List<String> drawnTexts = new ArrayList<>();
 
-    /**
-     * 创建真实绘图组件，并记录实际交给绘图器的文本以验证图片内容
-     */
     @BeforeEach
     void setup() {
         properties = new StarBotCoreProperties();
@@ -386,11 +385,9 @@ class StatusCommandTest {
 
         ArgumentCaptor<Message> reply = ArgumentCaptor.forClass(Message.class);
         verify(sender).send(reply.capture());
-        String content = reply.getValue().getContent();
-        String prefix = "{image_base64=";
-        assertTrue(content.startsWith(prefix));
-        assertTrue(content.endsWith("}"));
-        byte[] bytes = Base64.getDecoder().decode(content.substring(prefix.length(), content.length() - 1));
+        assertEquals(1, reply.getValue().getElements().size());
+        Base64Image picture = assertInstanceOf(Base64Image.class, reply.getValue().getElements().get(0));
+        byte[] bytes = Base64.getDecoder().decode(picture.getBase64());
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
         assertNotNull(image);
         return image;
@@ -411,7 +408,6 @@ class StatusCommandTest {
      * 根据人工审阅开关保存并验证状态图片
      * @param image 图片
      * @param filename 文件名
-     * @throws Exception 创建输出目录或读写图片失败时抛出
      */
     private static void saveImage(BufferedImage image, String filename) throws Exception {
         if (!SAVE_IMAGE) {
