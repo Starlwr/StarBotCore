@@ -725,7 +725,11 @@ public class CommonPainter {
 
                     i += Character.charCount(codePoint);
 
-                    Font font = text.getFont() != null ? text.getFont() : fontService.findFontForCharacter(codePoint).deriveFont(text.getStyle(), text.getSize());
+                    Font font = text.getFont();
+                    if (font == null) {
+                        font = fontService.findFontForCharacter(codePoint);
+                        font = text.getSize() == 0 ? font.deriveFont(text.getStyle()) : font.deriveFont(text.getStyle(), text.getSize());
+                    }
                     this.draw.setFont(font);
 
                     FontMetrics metrics = this.draw.getFontMetrics();

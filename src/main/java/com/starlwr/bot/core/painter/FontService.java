@@ -136,13 +136,14 @@ public class FontService {
         Font originalFont = draw.getFont();
 
         if (text.getFont() != null) {
-            draw.setFont(text.getFont().deriveFont(text.getStyle(), text.getSize()));
+            draw.setFont(text.getFont());
         }
 
         int[] codePoints = text.getText().codePoints().toArray();
         for (int codePoint : codePoints) {
             if (text.getFont() == null) {
-                draw.setFont(findFontForCharacter(codePoint).deriveFont(text.getStyle(), text.getSize()));
+                Font font = findFontForCharacter(codePoint);
+                draw.setFont(text.getSize() == 0 ? font.deriveFont(text.getStyle()) : font.deriveFont(text.getStyle(), text.getSize()));
             }
 
             String charAsString = new String(Character.toChars(codePoint));

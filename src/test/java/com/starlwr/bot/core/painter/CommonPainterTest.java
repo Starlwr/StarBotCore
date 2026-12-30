@@ -3,6 +3,7 @@ package com.starlwr.bot.core.painter;
 import com.starlwr.bot.core.config.StarBotCoreProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -78,17 +79,16 @@ class CommonPainterTest {
     }
 
     /**
-     * 绘制额外版权文字时使用指定的样式，字号为 0 时保留字体原有字号
-     * @param size 配置的字号
+     * 绘制额外版权文字时使用配置的字体和样式，字号为 0 时保留字体默认字号
      */
     @ParameterizedTest
-    @ValueSource(ints = {0, 24})
-    void drawsConfiguredCopyrightWithRequestedStyleAndSize(int size) {
+    @CsvSource({"true, 0", "true, 24", "false, 0", "false, 24"})
+    void drawsConfiguredCopyrightWithRequestedStyleAndSize(boolean customFont, int size) {
         StarBotCoreProperties defaults = new StarBotCoreProperties();
         FontService fontService = new FontService(new DefaultResourceLoader(), defaults);
         ReflectionTestUtils.invokeMethod(fontService, "init");
 
-        Font font = new Font(Font.SERIF, Font.PLAIN, 30);
+        Font font = customFont ? new Font(Font.SERIF, Font.PLAIN, 36) : null;
         int style = Font.BOLD | Font.ITALIC;
         TextWithStyle configured = new TextWithStyle("Copyright", font, size, Color.BLACK, style);
         StarBotCoreProperties properties = new StarBotCoreProperties();
@@ -101,8 +101,9 @@ class CommonPainterTest {
         CommonPainter actual = new CommonPainter(buildProperties, properties, fontService, width, height, false)
                 .drawCopyright(marginRight);
 
-        Font styledFont = size == 0 ? font.deriveFont(style) : font.deriveFont(style, size);
-        TextWithStyle styled = new TextWithStyle("Copyright", styledFont, size, Color.BLACK, style);
+        int expectedSize = size == 0 ? (customFont ? font.getSize() : fontService.findFontForCharacter('C').getSize()) : size;
+        Font styledFont = customFont ? font.deriveFont(style, expectedSize) : null;
+        TextWithStyle styled = new TextWithStyle("Copyright", styledFont, expectedSize, Color.BLACK, style);
         CommonPainter expected = new CommonPainter(buildProperties, defaults, fontService, width, height, false)
                 .drawCopyright(List.of(), List.of(List.of(styled)), marginRight);
 
@@ -110,5 +111,6 @@ class CommonPainterTest {
         assertArrayEquals(expected.getImage().getRGB(0, 0, width, height, null, 0, width),
                 actual.getImage().getRGB(0, 0, width, height, null, 0, width));
         assertEquals(font, configured.getFont());
+        assertEquals(size, configured.getSize());
     }
 }
